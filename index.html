@@ -1467,7 +1467,7 @@ function applyTargets(tg){
 }
 
 /* ============ programme semi-marathon ============ */
-const PROG_ID="semi2027", PROG_V=5, PROG_START="2026-11-09", PROG_RACE="2027-03-21", PROG_RACE_NAME="Semi Boucle de Seine";
+const PROG_ID="semi2027", PROG_V=6, PROG_START="2026-11-09", PROG_RACE="2027-03-21", PROG_RACE_NAME="Semi Boucle de Seine";
 const PROG_GOAL="Semi-marathon sous 1:20:26 (record) au Semi Boucle de Seine (Chatou), dimanche 21 mars 2027 — cible 1:19:59 (3:47/km)";
 const PROG_CONTEXT=`Objectif : battre mon record au semi (1:20:26, mars 2024) au Semi-Marathon Boucle de Seine (départ île des Impressionnistes, Chatou), dimanche 21 mars 2027 à 9h. Parcours route roulant, 59 m D+. Cible 1:19:59 (3:47/km). Pas de dossard au Semi de Paris.
 Records : 10 km 36:45 (2024), semi 1:20:26, marathon 2:50:21. Dernière course : Paris-Versailles 16 km à 4:12/km (sept. 2026).
@@ -1482,7 +1482,9 @@ Allures : endurance facile 5:20–5:45/km en Z2 (environ sous 150 bpm), cadence 
 
 Séance du 17 nov. : 3 × 8 min prévus à 4:05–4:10 courus à 3:47–3:52 (FC 181–182, Z5) : trop vite, niveau probablement meilleur que l'estimation, seuil recalé à 4:00. Ne pas transformer les séances au seuil en courses.
 
-Règles : une seule séance dure de course par semaine (mardi) ; pas de muscu jambes lourde ni de vélo intense la veille du mardi ou du dimanche ; ne pas ajouter de petits runs bonus ; alléger si FC repos +5 bpm, jambes lourdes 2 jours de suite ou sommeil perturbé. Le test 10 km du 24 janvier fixe l'objectif final (36:45 ou mieux : record jouable ; 37:00–37:45 : 1:21–1:22:30 ; 37:45–38:30 : 1:22:30–1:24).
+Plus de rythme à partir du 7 déc. 2026 (moins de Z2, à ma demande) : le footing du vendredi devient une endurance active à 150–160 bpm (5:10–5:30/km, idéale en groupe), sauf semaines allégées, test et affûtage ; la sortie longue du dimanche a des blocs à allure semi presque chaque semaine ; le footing du mercredi (lendemain de la séance clé) reste en vrai Z2 sous 150 bpm. Environ 65–70 % du temps en facile.
+
+Règles : une seule séance dure de course par semaine (mardi), plus les blocs de la sortie longue ; pas de muscu jambes lourde ni de vélo intense la veille du mardi ou du dimanche ; ne pas ajouter de petits runs bonus ; alléger si FC repos +5 bpm, jambes lourdes 2 jours de suite ou sommeil perturbé. Le test 10 km du 24 janvier fixe l'objectif final (36:45 ou mieux : record jouable ; 37:00–37:45 : 1:21–1:22:30 ; 37:45–38:30 : 1:22:30–1:24).
 
 Triathlon court le dimanche 6 décembre 2026 (en partie indoor, piscine Annette-Kellermann, Paris 13e) : 400 m natation / 10 km vélo / 2,5 km course. Il remplace la sortie longue de la semaine 4 ; enchaînements vélo-course le mercredi 25 nov. et le mercredi 2 déc. ; course à pied vers 3:35–3:40/km.
 
@@ -1496,8 +1498,8 @@ const PROG_WEEKS=[
  [3,"Fondation",42,"10 × 400 m en 1:26–1:28, récup 1 min",10,"Sortie longue 17 km EF",17,8,7,"5"],
  [4,"Allégée",32,"2 × 10 min au seuil (4:00/km), récup 3 min",9,"Sortie longue 13 km EF",13,5,5,"4"],
  [5,"Développement",45,"6 × 1000 m en 3:40, récup 2 min",11,"Sortie longue 18 km, les 4 derniers à 4:15",18,8,8,"4-5"],
- [6,"Développement",48,"3 × 10 min au seuil (3:57–4:00/km), récup 2 min",12,"Sortie longue 19 km EF",19,9,8,"4"],
- [7,"Développement",45,"12 × 400 m en 1:24–1:26, récup 1 min",11,"Sortie longue 18 km EF",18,8,8,"5"],
+ [6,"Développement",48,"3 × 10 min au seuil (3:57–4:00/km), récup 2 min",12,"Sortie longue 19 km dont 2 × 3 km à 3:55",19,9,8,"4"],
+ [7,"Développement",45,"12 × 400 m en 1:24–1:26, récup 1 min",11,"Sortie longue 18 km dont 2 × 4 km à 3:52",18,8,8,"5"],
  [8,"Allégée",36,"20 min continu au seuil (4:00/km)",10,"Sortie longue 14 km EF",14,6,6,"4"],
  [9,"Développement",50,"5 × 1600 m en 3:45, récup 2 min",13,"Sortie longue 20 km dont 3 × 3 km à 4:00",20,9,8,"4-5"],
  [10,"Développement",52,"4 × 2000 m en 3:48, récup 2 min",13,"Sortie longue 20 km dont 2 × 5 km à 4:00",20,10,9,"4"],
@@ -1530,7 +1532,9 @@ function progBuild(){
       if(bike) P(d(2),"velo","Vélo endurance",bike,"facile",`${head} Pédalage souple, sans côtes appuyées.`,"1-2");
       if(!taper){ P(d(3),"renfo","Muscu B — full body",60,"modere",`${head} Squat, soulevé de terre roumain, fentes, tirage, développé. Jambes lourdes autorisées.`);
         P(d(3),"natation","Natation facile (optionnelle)",30,"facile",`${head} Récupération.`,"1-2"); }
-      P(d(4),"course",`Footing EF ${friKm} km + 6 lignes droites`,friKm*5.6+6,"facile",`${head} Lignes droites : 20 s rapides et relâchées, puis 60–90 s de marche.`,"2");
+      const ry=w>=5&&!["Allégée","Affûtage","Test"].includes(phase);
+      if(ry) P(d(4),"course",`Endurance active ${friKm} km (150–160 bpm)`,friKm*5.3,"modere",`${head} Plus de rythme : haut de Z2 / bas de Z3, vers 5:10–5:30/km. Plus vivant qu'un footing sans être une séance dure ; idéal en groupe. Reste sous 160 bpm (samedi repos, sortie longue dimanche).`,"2-3");
+      else P(d(4),"course",`Footing EF ${friKm} km + 6 lignes droites`,friKm*5.6+6,"facile",`${head} Lignes droites : 20 s rapides et relâchées, puis 60–90 s de marche.`,"2");
       P(d(6),"course",lng,lngKm*5.9,test?"intense":/dont|derniers/.test(lng)?"modere":"facile",`${head} ${test?"Le résultat fixe l'objectif final du semi.":"Au-delà de 1h15 : 1 gel toutes les 40–45 min + eau."}`,test?"4-5":/dont|derniers/.test(lng)?"2+4":"2");
     } else {
       P(d(1),"natation","Cours de natation (léger)",45,"facile",`${head} Semaine de course : nage en souplesse, sans forcer.`,"1-2","08:00");
