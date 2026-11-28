@@ -1622,6 +1622,25 @@ async function progLoad(mode,P,quiet){
     if(!quiet) toast((t(`Programme chargé : ${put.length} séances jusqu'au ${fmtDate(parseDay(P.race))}`,`Plan loaded: ${put.length} sessions until ${fmtDate(parseDay(P.race))}`)+(kept?t(`, ${kept} remplacée(s) par tes séances`,`, ${kept} replaced by your own`):"")+(dups?t(`, ${dups} doublon(s) retiré(s)`,`, ${dups} duplicate(s) removed`):"")+".").replace(/\.\.$/,"."));
   } finally { S.progLoading=false; }
 }
+/* recharge le programme à partir d'une date seulement (les séances d'avant ne bougent pas) ; garde les séances ajoutées à la main */
+async function progReloadFrom(from){
+  const P=curProg(); if(!P||S.progLoading) return;
+  S.progLoading=true;
+  try{
+    const from2=from>dayKey(today0())?from:dayKey(today0());
+    const items=progItems(P).filter(p=>p.date>=from2);
+    const busy=new Set(progConflicts(items).map(c=>`${c.date}|${c.sport}`));
+    const put=items.filter(i=>i.race||!busy.has(`${i.date}|${i.sport}`)), ids=new Set(put.map(p=>p.id));
+    const drop=S.plans.filter(p=>p.date>=from2&&p.prog&&!ids.has(p.id));
+    for(let i=0;i<drop.length;i+=20) await Promise.all(drop.slice(i,i+20).map(p=>delPlan(p.id)));
+    for(let i=0;i<put.length;i+=20) await Promise.all(put.slice(i,i+20).map(p=>putPlan(p)));
+    await removeDuplicatePlans(true);
+    const auto=!S.set.context||(S.set.ctxAuto&&S.set.context===S.set.ctxAuto);
+    if(auto){ S.set.context=P.context; S.set.ctxAuto=P.context; }
+    S.set.goal=P.goal; saveSettings(); render();
+    toast(t(`Programme mis à jour à partir du ${fmtDate(parseDay(from2))} : plus de rythme, toujours 2 footings Z2 par semaine.`,`Plan updated from ${fmtDate(parseDay(from2))}: more pace, still 2 Z2 easy runs per week.`));
+  } finally { S.progLoading=false; }
+}
 function openProgConflicts(items,conflicts){
   S.progPending={items,conflicts};
   sheet(`<h2>${t("Séances déjà prévues","Sessions already planned")}</h2>
@@ -1710,11 +1729,12 @@ function tplSessions(cfg,ph){
   if(T.kind==="run"){
     S_("course","long",cfg.tpl==="run_marathon"?.33:.3,1,40,C.course);
     S_("course","key",.2,2,35,80,true);
-    S_("course","easy",.15,3,30,60);
+    cfg._ry&&ph!=="rec"?S_("course","active",.14,5.5,40,60):S_("course","easy",.15,3,30,60);
     if(!noStr) S_("renfo","str",.07,4,25,40);
-    if(L>=1) ph==="base"||ph==="rec"?S_("course","strides",.12,5,30,55):S_("course","key2",.14,5,35,75,cfg.tpl!=="run_marathon");
-    if(L>=1) S_("course","easy",.11,6,30,60);
-    if(L>=2) S_("course","recov",.08,7,25,45);
+    const ry=cfg._ry&&ph!=="rec";
+    if(L>=1||ry) (ph==="base"&&!ry)||ph==="rec"?S_("course","strides",.12,5,30,55):S_("course","key2",.14,5,35,75,cfg.tpl!=="run_marathon");
+    if(L>=1||ry) S_("course","easy",ry?.12:.11,6,30,60);
+    if(L>=2||cfg._ry) S_("course","recov",.08,7,25,45);
   } else if(T.kind==="bike"){
     S_("velo","long",.42,1,60,C.velo);
     S_("velo","key",.2,2,45,90,true);
@@ -1744,7 +1764,14 @@ function tplContent(s,ph,k,cfg,dur){
   if(s.sport==="course"){
     if(s.role==="long"){
       let extra="", zone="2", int="facile";
-      if(peak&&!rec){
+      if(cfg._ry&&!rec&&!taper&&!peak){
+        const b=ph==="base";
+        if(tpl==="run_half"){ extra=b?t(" dont 2 × 8 min allure semi"," incl. 2 × 8 min at half-marathon pace"):t(" dont 2 × 12 min allure semi"," incl. 2 × 12 min at half-marathon pace"); zone="2+4"; int="modere"; }
+        else if(tpl==="run_marathon"){ extra=b?t(" dont 2 × 10 min allure marathon"," incl. 2 × 10 min at marathon pace"):t(" dont 3 × 12 min allure marathon"," incl. 3 × 12 min at marathon pace"); zone="2+3"; int="modere"; }
+        else { extra=t(", 10 dernières min allure course",", last 10 min at race pace"); zone="2+4"; }
+      }
+      else if(cfg._ry&&peak&&!rec&&tpl==="run_half"){ extra=t(" dont 3 × 10 min allure semi"," incl. 3 × 10 min at half-marathon pace"); zone="2+4"; int="modere"; }
+      else if(peak&&!rec){
         if(tpl==="run_marathon"){ extra=t(" dont 3 × 15 min allure marathon"," incl. 3 × 15 min at marathon pace"); zone="2+3"; int="modere"; }
         else if(tpl==="run_half"){ extra=t(" dont 2 × 10 min allure semi"," incl. 2 × 10 min at half-marathon pace"); zone="2+4"; int="modere"; }
         else if(tpl==="run_10k"){ extra=t(", 5 dernières min allure 10 km",", last 5 min at 10K pace"); zone="2+4"; }
@@ -1768,6 +1795,7 @@ function tplContent(s,ph,k,cfg,dur){
       const x=tpl==="run_marathon"?t(`Footing long ${D} dont 2 × 15 min allure marathon`,`Steady run ${D} incl. 2 × 15 min at marathon pace`):tpl==="run_half"?t(`Tempo : ${D} dont 20 min allure semi`,`Tempo: ${D} incl. 20 min at half-marathon pace`):t(`Fartlek ${D} : 8 × 2 min allure 10 km`,`Fartlek ${D}: 8 × 2 min at 10K pace`);
       return r(x,tpl==="run_marathon"?"modere":"intense",tpl==="run_marathon"?"2+3":"2+4",t("Deuxième séance de qualité : plus contrôlée que la séance clé. Si les jambes sont lourdes, fais-la en footing EF.","Second quality session: more controlled than the key one. If your legs feel heavy, run it easy."));
     }
+    if(s.role==="active") return r(t(`Endurance active ${D} (150–160 bpm)`,`Steady run ${D} (150–160 bpm)`),"modere","2-3",t("Haut de Z2 / bas de Z3, vers 5:10–5:30/km : plus vivant qu'un footing, sans devenir une séance dure. Idéal en groupe. Reste vraiment sous 160 bpm.","Top of Z2 / bottom of Z3, around 5:10–5:30/km: livelier than an easy run, without becoming a hard session. Great with a group. Really stay under 160 bpm."));
     if(s.role==="strides") return r(t(`Footing EF ${D} + 6 lignes droites`,`Easy run ${D} + 6 strides`),"facile","2",t("Lignes droites : 20 s rapides et relâchées, 60–90 s de marche entre chaque.","Strides: 20 s fast and relaxed, walk 60–90 s between each."));
     if(s.role==="recov") return r(t(`Footing récup ${D}`,`Recovery run ${D}`),"facile","1-2",t("Très lent : tu dois pouvoir discuter sans effort.","Very slow: you should be able to chat easily."));
     return r(t(`Footing EF ${D}`,`Easy run ${D}`),"facile","2",t("Endurance fondamentale, cadence souple.","Easy endurance, light cadence."));
@@ -1834,7 +1862,8 @@ function tplBuild(cfg){
     else { ph="taper"; f=nT-(i-M)>1?.75:.6; }
     const k=phCount[ph]=(phCount[ph]??-1)+1;
     const budget=Math.max(0,cfg.hours*60*f-exMin);
-    let sess=tplSessions(cfg,ph==="taper"?"peak":ph).map(s=>({...s}));
+    const cfgW=cfg.mix==="rythme"&&T.kind==="run"&&dayKey(mon)>=(cfg.mixFrom||"")?{...cfg,_ry:1}:cfg;
+    let sess=tplSessions(cfgW,ph==="taper"?"peak":ph).map(s=>({...s}));
     if(ph==="taper") sess=sess.filter(s=>s.prio<=6);
     if(ph==="taper"||ph==="rec") sess.forEach(s=>{ s.min=Math.max(20,Math.round(s.min*.7)); });
     // durée cible = part du budget, bornée ; on retire les moins prioritaires si le budget ne suffit pas
@@ -1857,13 +1886,14 @@ function tplBuild(cfg){
         if(cap[d]<s.dur) sc-=25;
         if(s.role==="long"){ sc+=d===longDay?120:d===longDay2?45:0; if(isLong[d]) sc-=80; if(d>0&&hard[d-1]) sc-=20; }
         if(s.hard){ if(hard[d]||isLong[d]) sc-=70; if((d>0&&hard[d-1])||(d<6&&hard[d+1])) sc-=45; if(d<6&&isLong[d+1]) sc-=35; if(d>0&&isLong[d-1]) sc-=15; if(d===longDay||d===longDay2) sc-=40; }
+        if(s.role==="active"){ if(d<6&&isLong[d+1]) sc-=45; if((d>0&&hard[d-1])||(d<6&&hard[d+1])) sc-=25; if(hard[d]) sc-=70; }
         for(let e=0;e<7;e++) if(e!==d&&day[e].some(x=>x.sport===s.sport)){ const dist=Math.abs(e-d); if(dist<3) sc-=(3-dist)*12; }
         if(sc>bs){ bs=sc; best=d; }
       }
       if(best<0){ skipped++; continue; }
       const dur=Math.min(s.dur,cap[best]); if(dur<s.dur-5) short++;
       cap[best]-=dur; day[best].push({sport:s.sport}); if(s.hard) hard[best]=1; if(s.role==="long") isLong[best]=1;
-      const c=tplContent(s,ph,k,cfg,r5(dur));
+      const c=tplContent(s,ph,k,cfgW,r5(dur));
       if(s.role==="key"&&s.sport===(T.kind==="tri"?"velo":T.kind==="bike"?"velo":"course")) weekKey=c.title.replace(/^(Séance clé|Key session|Vélo clé|Key ride) — /,"");
       P(addDays(mon,best),s.sport,c,dur);
       // enchaînement vélo → course après la sortie longue (triathlon, phases développement/spécifique)
@@ -1909,15 +1939,16 @@ function customProg(cfg=S.set.progCfg){
   const id=`c-${cfg.tpl}-${cfg.race}`;
   const daysTxt=cfg.avail.map((a,i)=>a?`${DAYS_L()[i]} ${hm(a)}`:null).filter(Boolean).join(", ");
   const exTxt=(cfg.extras||[]).filter(x=>x.days.length).map(x=>`${SPORTS[x.sport].l} (${x.days.map(d=>DAYS_L()[d]).join(", ")}, ${hm(x.dur)})`).join(" ; ");
+  const ry=cfg.mix==="rythme"&&T.kind==="run"&&cfg.mixFrom;
   const goal=t(`${name} (${T.dist}) le ${fmtDate(parseDay(cfg.race))}`,`${name} (${T.dist}) on ${fmtDate(parseDay(cfg.race))}`);
   const context=t(`Objectif : ${goal}. Niveau ${LEVELS()[cfg.level].toLowerCase()}.
 Programme de ${B.N} semaines à partir du ${fmtDate(parseDay(B.start))} : fondation, développement, spécifique, affûtage, avec une semaine allégée toutes les 4 semaines.
 Temps disponible : environ ${hFmt(cfg.hours)} h/semaine au pic. Créneaux : ${daysTxt}. Sortie longue le ${DAYS_L()[cfg.longDay]}. Repos : ${B.rest.map(d=>DAYS_L()[d]).join(", ")}.
-${exTxt?`Autres sports à garder : ${exTxt}. Ils comptent dans la charge : pas de séance clé le lendemain d'un sport intense.\n`:""}Règles : une seule séance dure par sport et par semaine (deux maximum pour les confirmés), 80 % du temps en endurance facile, alléger si fatigue, sommeil perturbé ou FC repos +5 bpm.`,
+${exTxt?`Autres sports à garder : ${exTxt}. Ils comptent dans la charge : pas de séance clé le lendemain d'un sport intense.\n`:""}${ry?`Répartition « plus de rythme » à partir du ${fmtDate(parseDay(cfg.mixFrom))} : 2 séances de qualité par semaine (séance clé + tempo), sortie longue avec blocs à allure course, 1 sortie d'endurance active à 150–160 bpm, et au moins 2 vrais footings en Z2 (< 150 bpm), dont la récupération du lendemain des séances dures. Environ 65–70 % du temps en facile. Règles : alléger si fatigue, sommeil perturbé ou FC repos +5 bpm.`:"Règles : une seule séance dure par sport et par semaine (deux maximum pour les confirmés), 80 % du temps en endurance facile, alléger si fatigue, sommeil perturbé ou FC repos +5 bpm."}`,
 `Goal: ${goal}. ${LEVELS()[cfg.level]} level.
 ${B.N}-week plan from ${fmtDate(parseDay(B.start))}: base, build, peak, taper, with a recovery week every 4 weeks.
 Time available: about ${cfg.hours} h/week at peak. Slots: ${daysTxt}. Long session on ${DAYS_L()[cfg.longDay]}. Rest: ${B.rest.map(d=>DAYS_L()[d]).join(", ")}.
-${exTxt?`Other sports to keep: ${exTxt}. They count toward load: no key session the day after an intense sport.\n`:""}Rules: one hard session per sport per week (two max for advanced athletes), 80% of time easy, back off when tired, sleeping badly or resting HR +5 bpm.`);
+${exTxt?`Other sports to keep: ${exTxt}. They count toward load: no key session the day after an intense sport.\n`:""}${ry?`"More pace" mix from ${fmtDate(parseDay(cfg.mixFrom))}: 2 quality sessions per week (key + tempo), long run with race-pace blocks, 1 steady run at 150–160 bpm, and at least 2 true Z2 easy runs (< 150 bpm), including the recovery run after hard days. About 65–70% of time easy. Back off when tired, sleeping badly or resting HR +5 bpm.`:"Rules: one hard session per sport per week (two max for advanced athletes), 80% of time easy, back off when tired, sleeping badly or resting HR +5 bpm."}`);
   return {id,custom:true,cfg,name,raceName:name,start:B.start,race:cfg.race,n:B.N,weeks:B.weeks,build:()=>B.items.map(p=>({...p,prog:id})),goal,context,restDay:B.rest[0]??0,warn:B.warn};
 }
 function legacyProg(){
@@ -1945,6 +1976,7 @@ function openProgWizard(fresh){
     <div class="f"><label for="wz-race">${t("Date de la course","Race date")}</label><input id="wz-race" type="date" value="${W.race}" min="${dayKey(addDays(today0(),7))}"></div>
     <div class="f"><label for="wz-name">${t("Nom de la course (facultatif)","Race name (optional)")}</label><input id="wz-name" type="text" maxlength="60" placeholder="${tplName(W.tpl)}" value="${esc(W.name||"")}"></div>
     <div class="f"><label for="wz-level">${t("Niveau","Level")}</label><select id="wz-level">${LEVELS().map((l,i)=>`<option value="${i}" ${W.level===i?"selected":""}>${l}</option>`).join("")}</select></div>
+    ${T.kind==="run"?`<div class="f"><label for="wz-mix">${t("Répartition des intensités","Intensity mix")}</label><select id="wz-mix"><option value="" ${W.mix!=="rythme"?"selected":""}>${t("Classique : 80 % facile","Classic: 80% easy")}</option><option value="rythme" ${W.mix==="rythme"?"selected":""}>${t("Plus de rythme : ~65–70 % facile","More pace: ~65–70% easy")}</option></select></div>`:""}
     <div class="f"><label for="wz-hours">${t("Heures par semaine au pic","Hours per week at peak")}</label><input id="wz-hours" type="number" min="2" max="25" step="0.5" inputmode="decimal" value="${W.hours}"><span class="hint" id="wz-hint">${t(`Conseillé : ${hFmt(T.hrs[0])}–${hFmt(T.hrs[2])} h · les premières semaines démarrent plus bas`,`Suggested: ${T.hrs[0]}–${T.hrs[2]} h · early weeks start lower`)}</span></div>
   </div>
   <div class="stack" style="gap:6px"><b style="font-size:14px">${t("Temps disponible par jour (— = repos)","Time available per day (— = rest)")}</b>
@@ -1986,6 +2018,7 @@ function wizChange(id,v,el){
   else if(id==="wz-level"){ const old=TPLS[W.tpl].hrs[W.level]; W.level=+v; if(W.hours===old) W.hours=TPLS[W.tpl].hrs[W.level]; }
   else if(id==="wz-hours") W.hours=Math.max(2,Math.min(25,parseFloat(String(v).replace(",","."))||W.hours));
   else if(id==="wz-long") W.longDay=+v;
+  else if(id==="wz-mix"){ W.mix=v||undefined; if(v&&!W.mixFrom) W.mixFrom=dayKey(startOfWeek(today0())); if(!v) delete W.mixFrom; }
   else if(id.startsWith("wz-av-")){ W.avail=W.avail.slice(); W.avail[+id.slice(6)]=+v; }
   else if(id.startsWith("wz-exd-")){ const k=id.slice(7); W.extras=(W.extras||[]).filter(x=>x.sport!==k||x.days.length); const x=W.extras.find(x=>x.sport===k); if(x) x.dur=+v; else W.extras.push({sport:k,days:[],dur:+v,int:k==="basket"?"intense":k==="renfo"?"modere":"facile"}); }
   wizRefresh();
@@ -2510,6 +2543,12 @@ function render(){
       S.set.races=[...(S.set.races||[]),{id:"r-tri-6dec",name:"Triathlon court (400 m / 10 km / 2,5 km)",type:"tri_s",date:"2026-12-06",time:"09:00",dur:45,prio:"B"}];
       saveSettings(); setTimeout(()=>raceSync(false).catch(()=>{}),0);
     } else saveSettings();
+  }
+  // une fois : programme actuel en « plus de rythme » après le triathlon (à partir du 7 décembre 2026)
+  if(!S.set.mixSeed7&&!isDemo()&&(S.mode!=="db"||S.plansSynced)&&!S.progLoading){
+    S.set.mixSeed7=1; const P=curProg();
+    if(P&&P.custom&&TPLS[P.cfg.tpl].kind==="run"&&!P.cfg.mix){ S.set.progCfg={...P.cfg,mix:"rythme",mixFrom:"2026-12-07"}; saveSettings(); setTimeout(()=>progReloadFrom("2026-12-07").catch(()=>{}),0); }
+    else saveSettings();
   }
   if(S.set.prog===PROG_ID&&S.set.progV!==PROG_V&&!isDemo()&&!S.progMigrating&&(S.mode!=="db"||S.plansSynced)){ S.progMigrating=true; S.set.progV=PROG_V; progLoad("mine").catch(()=>{S.set.progV=null;}).finally(()=>{S.progMigrating=false;}); }
   $("#today-line").textContent = `${DAYS_L()[(today0().getDay()+6)%7]} ${fmtDate(today0())} · ${t("semaine","week")} ${isoWeek(today0())}`;
