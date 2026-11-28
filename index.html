@@ -2548,6 +2548,12 @@ function render(){
       saveSettings(); setTimeout(()=>raceSync(false).catch(()=>{}),0);
     } else saveSettings();
   }
+  // une fois : passage du programme généré (semi 21 mars 2027) au programme détaillé Semi Boucle de Seine
+  if(!S.set.toLegacy8&&!isDemo()&&(S.mode!=="db"||S.plansSynced)&&!S.progLoading&&!S.progMigrating){
+    S.set.toLegacy8=1; S.set.mixSeed7=1; const P=curProg();
+    if(P&&P.custom&&P.cfg.tpl==="run_half"&&P.cfg.race===PROG_RACE){ S.progMigrating=true; saveSettings(); setTimeout(()=>progLoad("mine",legacyProg(),true).then(()=>toast("Programme détaillé Semi Boucle de Seine chargé : plus de rythme à partir du 7 décembre.")).catch(()=>{S.set.toLegacy8=0;}).finally(()=>{S.progMigrating=false;}),0); }
+    else saveSettings();
+  }
   // une fois : programme actuel en « plus de rythme » après le triathlon (à partir du 7 décembre 2026)
   if(!S.set.mixSeed7&&!isDemo()&&(S.mode!=="db"||S.plansSynced)&&!S.progLoading){
     S.set.mixSeed7=1; const P=curProg();
