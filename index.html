@@ -156,7 +156,19 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;gap:6px}
 .kv .k{color:var(--muted)} .kv .v{overflow-wrap:anywhere}
 @media (max-width:520px){.kv{grid-template-columns:1fr auto}.kv .k{grid-column:1/-1}}
 .kofi{border-color:color-mix(in srgb,#FF5E5B 55%,var(--line))}
-@media (max-width:480px){#kofi-label{display:none}.kofi{padding-inline:10px}}
+@media (max-width:480px){#kofi-label,#share-label{display:none}.kofi,.share{padding-inline:10px}}
+.qr-box{background:#fff;border-radius:16px;padding:10px;width:min(300px,100%);align-self:center;border:1px solid var(--line)}
+.qr-box svg{display:block;width:100%;height:auto}
+.qr-url{text-align:center;font-weight:700;font-size:16px;word-break:break-all}
+#qr-stage{position:fixed;inset:0;z-index:200;background:#fff;color:#111;display:flex;align-items:center;justify-content:center;padding:3vmin;overflow:auto}
+#qr-stage .qs-in{display:flex;flex-direction:column;align-items:center;text-align:center;gap:1.2vmin}
+#qr-stage .lanes{display:flex;gap:6px}#qr-stage .lanes i{display:block;width:4.5vmin;height:1vmin;border-radius:9px}
+#qr-stage h1{margin:0;font-size:clamp(32px,7vmin,80px);letter-spacing:-.02em;line-height:1}
+#qr-stage .qs-tag{margin:0;font-size:clamp(16px,2.8vmin,30px);color:#444}
+#qr-stage .qs-qr{width:min(62vmin,560px);margin:1vmin 0}#qr-stage .qs-qr svg{display:block;width:100%;height:auto}
+#qr-stage .qs-url{margin:0;font-size:clamp(18px,3.6vmin,40px);font-weight:700}
+#qr-stage .qs-sub{margin:0;font-size:clamp(13px,2.2vmin,22px);color:#666}
+#qr-stage .qs-close{position:fixed;top:14px;right:14px;width:44px;height:44px;border-radius:50%;border:1px solid #ddd;background:#fff;color:#111;font-size:18px;cursor:pointer}
 .kofi:hover{background:color-mix(in srgb,#FF5E5B 12%,transparent)}
 .foot{margin-top:28px;padding-top:14px;border-top:1px solid var(--line);font-size:13px;color:var(--muted);display:flex;gap:6px;flex-wrap:wrap}
 .foot a{color:var(--ink)}
@@ -230,6 +242,7 @@ body:has(.selbar) .toast{bottom:calc(120px + env(safe-area-inset-bottom,0px))}
     <div class="row">
       <div class="sync" id="sync"><span class="dot wait"></span><span>Connexion…</span></div>
       <a class="btn small ghost kofi" id="kofi-btn" href="https://ko-fi.com/forma_training" target="_blank" rel="noopener"><span aria-hidden="true">☕</span> <span id="kofi-label">Soutenir</span></a>
+      <button class="btn small ghost share" id="share-btn" aria-label="Partager l'app"><span aria-hidden="true">📱</span> <span id="share-label">Partager</span></button>
       <button class="btn small ghost" id="lang-btn" aria-label="Langue / Language">EN</button>
       <button class="btn small" id="fb-login" hidden="">Se connecter</button>
       <button class="btn small" id="install-app" hidden="">⬇ Télécharger l'app</button>
@@ -331,7 +344,7 @@ function applyStatic(){
   const tabs={dash:t("Tableau de bord","Dashboard"),plan:t("Planning","Plan"),acts:t("Activités","Activities"),coach:"Coach",evo:t("Évolution","Progress"),set:t("Réglages","Settings")};
   document.querySelectorAll("nav.tabs button").forEach(b=>b.textContent=tabs[b.dataset.tab]);
   const set=(id,txt)=>{ const el=document.getElementById(id); if(el&&!el.disabled) el.textContent=txt; };
-  set("fb-login",t("Se connecter","Sign in")); set("kofi-label",t("Soutenir","Support"));
+  set("fb-login",t("Se connecter","Sign in")); set("kofi-label",t("Soutenir","Support")); set("share-label",t("Partager","Share")); { const sb=$("#share-btn"); if(sb) sb.setAttribute("aria-label",t("Partager l'app (QR code)","Share the app (QR code)")); }
   set("foot-txt",t("Forma est gratuit et sans publicité.","Forma is free and ad-free.")); set("foot-link",t("Offre-moi un café sur Ko-fi ↗","Buy me a coffee on Ko-fi ↗")); set("install-app","⬇ "+t("Télécharger l'app","Get the app")); set("dl-app",t("Télécharger l'app","Download app"));
   const lb=$("#lang-btn"); if(lb){ lb.textContent=LANG==="en"?"FR":"EN"; lb.title=LANG==="en"?"Passer en français":"Switch to English"; }
   document.documentElement.lang=LANG;
@@ -2524,13 +2537,141 @@ function openKofi(manual=false){
   </div>`);
   if(!manual) kofiSave({last:Date.now()});
 }
+/* QR code minimal (mode octet, correction M, versions 1–10) — dessiné en SVG, sans dépendance */
+function qrMatrix(text){
+  const bytes=[...new TextEncoder().encode(text)];
+  // [codewords EC par bloc, [nb blocs, octets de données], ...]
+  const T=[null,[10,[1,16]],[16,[1,28]],[26,[1,44]],[18,[2,32]],[24,[2,43]],[16,[4,27]],[18,[4,31]],[22,[2,38],[2,39]],[22,[3,36],[2,37]],[26,[4,43],[1,44]]];
+  const AL=[null,[],[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],[6,26,46],[6,28,50]];
+  let v=1, cap=0;
+  for(;v<=10;v++){ cap=T[v].slice(1).reduce((a,[n,d])=>a+n*d,0); if(4+(v<10?8:16)+bytes.length*8<=cap*8) break; }
+  if(v>10) throw new Error("texte trop long pour le QR code");
+  // flux de bits
+  const bits=[]; const put=(val,len)=>{ for(let i=len-1;i>=0;i--) bits.push((val>>>i)&1); };
+  put(4,4); put(bytes.length,v<10?8:16); bytes.forEach(b=>put(b,8));
+  put(0,Math.min(4,cap*8-bits.length)); while(bits.length%8) bits.push(0);
+  const data=[]; for(let i=0;i<bits.length;i+=8) data.push(bits.slice(i,i+8).reduce((a,b)=>a<<1|b,0));
+  for(let p=0;data.length<cap;p++) data.push(p%2?0x11:0xEC);
+  // Reed-Solomon
+  const mul=(x,y)=>{ let z=0; for(let i=7;i>=0;i--){ z=(z<<1)^((z>>>7)*0x11D); z^=((y>>>i)&1)*x; } return z; };
+  const ecn=T[v][0];
+  const div=new Array(ecn).fill(0); div[ecn-1]=1; let root=1;
+  for(let i=0;i<ecn;i++){ for(let j=0;j<ecn;j++){ div[j]=mul(div[j],root); if(j+1<ecn) div[j]^=div[j+1]; } root=mul(root,2); }
+  const rem=d=>{ const r=new Array(ecn).fill(0); for(const b of d){ const f=b^r.shift(); r.push(0); div.forEach((c,i)=>r[i]^=mul(c,f)); } return r; };
+  const blocks=[]; let k=0;
+  for(const [n,d] of T[v].slice(1)) for(let i=0;i<n;i++){ const db=data.slice(k,k+d); k+=d; blocks.push([db,rem(db)]); }
+  const fin=[]; const maxD=Math.max(...blocks.map(b=>b[0].length));
+  for(let i=0;i<maxD;i++) blocks.forEach(b=>{ if(i<b[0].length) fin.push(b[0][i]); });
+  for(let i=0;i<ecn;i++) blocks.forEach(b=>fin.push(b[1][i]));
+  // matrice
+  const N=v*4+17, M=[...Array(N)].map(()=>Array(N).fill(false)), F=[...Array(N)].map(()=>Array(N).fill(false));
+  const set=(x,y,c)=>{ M[y][x]=c; F[y][x]=true; };
+  for(let i=0;i<N;i++){ set(6,i,i%2===0); set(i,6,i%2===0); }
+  for(const [cx,cy] of [[3,3],[N-4,3],[3,N-4]]) for(let dy=-4;dy<=4;dy++) for(let dx=-4;dx<=4;dx++){ const x=cx+dx,y=cy+dy; if(x>=0&&x<N&&y>=0&&y<N){ const d=Math.max(Math.abs(dx),Math.abs(dy)); set(x,y,d!==2&&d!==4); } }
+  const al=AL[v]; for(let i=0;i<al.length;i++) for(let j=0;j<al.length;j++){ if((i===0&&j===0)||(i===0&&j===al.length-1)||(i===al.length-1&&j===0)) continue; for(let dy=-2;dy<=2;dy++) for(let dx=-2;dx<=2;dx++) set(al[i]+dx,al[j]+dy,Math.max(Math.abs(dx),Math.abs(dy))!==1); }
+  const format=mask=>{ const d=(0<<3)|mask; let r=d; for(let i=0;i<10;i++) r=(r<<1)^((r>>>9)*0x537); const b=((d<<10)|r)^0x5412, g=i=>((b>>>i)&1)===1;
+    for(let i=0;i<=5;i++) set(8,i,g(i)); set(8,7,g(6)); set(8,8,g(7)); set(7,8,g(8)); for(let i=9;i<15;i++) set(14-i,8,g(i));
+    for(let i=0;i<8;i++) set(N-1-i,8,g(i)); for(let i=8;i<15;i++) set(8,N-15+i,g(i)); set(8,N-8,true); };
+  format(0);
+  if(v>=7){ let r=v; for(let i=0;i<12;i++) r=(r<<1)^((r>>>11)*0x1F25); const b=(v<<12)|r; for(let i=0;i<18;i++){ const c=((b>>>i)&1)===1, a=N-11+i%3, bb=Math.floor(i/3); set(a,bb,c); set(bb,a,c); } }
+  let i=0;
+  for(let right=N-1;right>=1;right-=2){ if(right===6) right=5;
+    for(let vert=0;vert<N;vert++) for(let j=0;j<2;j++){ const x=right-j, up=((right+1)&2)===0, y=up?N-1-vert:vert;
+      if(!F[y][x]&&i<fin.length*8){ M[y][x]=((fin[i>>>3]>>>(7-(i&7)))&1)===1; i++; } } }
+  const MASKS=[(x,y)=>(x+y)%2===0,(x,y)=>y%2===0,(x,y)=>x%3===0,(x,y)=>(x+y)%3===0,(x,y)=>(Math.floor(x/3)+Math.floor(y/2))%2===0,(x,y)=>x*y%2+x*y%3===0,(x,y)=>(x*y%2+x*y%3)%2===0,(x,y)=>((x+y)%2+x*y%3)%2===0];
+  const apply=m=>{ for(let y=0;y<N;y++) for(let x=0;x<N;x++) if(!F[y][x]&&MASKS[m](x,y)) M[y][x]=!M[y][x]; };
+  const penalty=()=>{ let p=0, dark=0;
+    for(let a=0;a<2;a++) for(let y=0;y<N;y++){ let run=1; for(let x=1;x<=N;x++){ const c=x<N&&(a?M[x][y]:M[y][x])===(a?M[x-1][y]:M[y][x-1]); if(c) run++; else { if(run>=5) p+=run-2; run=1; } } }
+    for(let y=0;y<N-1;y++) for(let x=0;x<N-1;x++){ const c=M[y][x]; if(c===M[y][x+1]&&c===M[y+1][x]&&c===M[y+1][x+1]) p+=3; }
+    const pat=[1,0,1,1,1,0,1,0,0,0,0], pat2=[0,0,0,0,1,0,1,1,1,0,1];
+    for(let a=0;a<2;a++) for(let y=0;y<N;y++) for(let x=0;x+11<=N;x++){ let m1=true,m2=true; for(let q=0;q<11;q++){ const c=(a?M[x+q][y]:M[y][x+q])?1:0; if(c!==pat[q]) m1=false; if(c!==pat2[q]) m2=false; } if(m1) p+=40; if(m2) p+=40; }
+    M.forEach(r=>r.forEach(c=>{ if(c) dark++; })); p+=Math.floor(Math.abs(dark*20-N*N*10)/(N*N))*10; return p; };
+  let best=0, bp=Infinity;
+  for(let m=0;m<8;m++){ apply(m); format(m); const p=penalty(); if(p<bp){ bp=p; best=m; } apply(m); }
+  apply(best); format(best);
+  return M;
+}
+function qrSvg(text,{fg="#111",bg="#fff",quiet=4}={}){
+  const M=qrMatrix(text), N=M.length, S=N+quiet*2; let d="";
+  M.forEach((r,y)=>r.forEach((c,x)=>{ if(c) d+=`M${x+quiet} ${y+quiet}h1v1h-1z`; }));
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${S} ${S}" shape-rendering="crispEdges" role="img"><rect width="${S}" height="${S}" fill="${bg}"/><path d="${d}" fill="${fg}"/></svg>`;
+}
+
+/* ============ partager l'app (QR code, mode présentation) ============ */
+const APP_URL=(location.protocol==="https:"&&!/^(localhost|127\.)/.test(location.hostname))?location.origin+"/":"https://forma-training-ai.netlify.app/";
+const APP_HOST=APP_URL.replace(/^https?:\/\//,"").replace(/\/$/,"");
+const shareText=()=>t("Forma : planifie et suis ton entraînement (course, vélo, natation, triathlon), avec des programmes qui s'adaptent à ton temps et un coach. Gratuit, sans pub.","Forma: plan and track your training (run, bike, swim, triathlon), with plans that adapt to your time and a coach. Free, no ads.");
+function openShare(){
+  const canFiles=!!(navigator.canShare&&window.File&&(()=>{ try{ return navigator.canShare({files:[new File([""],"x.png",{type:"image/png"})]}); }catch(e){ return false; } })());
+  sheet(`<div class="share-pop stack">
+    <h2>${t("Partager Forma","Share Forma")}</h2>
+    <p class="muted" style="margin:0">${t("Fais scanner ce QR code pour ouvrir l'app, puis l'installer depuis le navigateur.","Have people scan this QR code to open the app, then install it from their browser.")}</p>
+    <div class="qr-box">${qrSvg(APP_URL)}</div>
+    <div class="qr-url">${esc(APP_HOST)}</div>
+    <button class="btn" id="qr-present">🖥 ${t("Afficher en plein écran (présentation)","Show full screen (presentation)")}</button>
+    <div class="row" style="gap:8px;flex-wrap:wrap">
+      <button class="btn small ghost" id="share-link">🔗 ${navigator.share?t("Partager le lien","Share link"):t("Copier le lien","Copy link")}</button>
+      ${canFiles?`<button class="btn small ghost" id="share-img">📤 ${t("Partager l'image","Share image")}</button>`:""}
+      <button class="btn small ghost" id="qr-png">⬇ ${t("Image PNG (pour tes slides)","PNG image (for your slides)")}</button>
+    </div>
+    <span class="hint">${t(`Astuce : ${APP_HOST}/#qr ouvre directement le QR code en plein écran.`,`Tip: ${APP_HOST}/#qr opens the QR code full screen directly.`)}</span>
+    <button class="btn ghost" data-close>${t("Fermer","Close")}</button>
+  </div>`);
+}
+function openPresent(){
+  closeSheet(); closePresent();
+  const d=document.createElement("div"); d.id="qr-stage"; d.setAttribute("role","dialog"); d.setAttribute("aria-modal","true"); d.setAttribute("aria-label",t("QR code de Forma","Forma QR code"));
+  d.innerHTML=`<div class="qs-in">
+    <div class="lanes" aria-hidden="true"><i style="background:var(--s-course)"></i><i style="background:var(--s-velo)"></i><i style="background:var(--s-natation)"></i><i style="background:var(--s-renfo)"></i><i style="background:var(--s-basket)"></i></div>
+    <h1>Forma</h1>
+    <p class="qs-tag">${t("Planifie, suis et adapte ton entraînement","Plan, track and adapt your training")}</p>
+    <div class="qs-qr">${qrSvg(APP_URL,{quiet:2})}</div>
+    <p class="qs-url">${esc(APP_HOST)}</p>
+    <p class="qs-sub">${t("Gratuit · sans pub · installable sur téléphone","Free · no ads · installs on your phone")}</p>
+  </div>
+  <button class="qs-close" id="qr-close" aria-label="${t("Fermer","Close")}">✕</button>`;
+  document.body.appendChild(d);
+  const el=document.documentElement; try{ if(el.requestFullscreen&&!document.fullscreenElement) el.requestFullscreen().catch(()=>{}); }catch(e){}
+  $("#qr-close").focus();
+}
+function closePresent(){
+  const d=$("#qr-stage"); if(!d) return; d.remove();
+  try{ if(document.fullscreenElement&&document.exitFullscreen) document.exitFullscreen().catch(()=>{}); }catch(e){}
+  if(/^#(qr|partager|share)$/.test(location.hash)) history.replaceState(null,"",location.pathname+location.search);
+}
+document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&$("#qr-stage")) closePresent(); });
+document.addEventListener("fullscreenchange",()=>{ if(!document.fullscreenElement&&$("#qr-stage")&&window.__qrFsWas) closePresent(); window.__qrFsWas=!!document.fullscreenElement; });
+function qrCanvas(){
+  const M=qrMatrix(APP_URL), N=M.length, mod=24, q=4, W=(N+q*2)*mod, H=W+150;
+  const c=document.createElement("canvas"); c.width=W; c.height=H; const g=c.getContext("2d");
+  g.fillStyle="#fff"; g.fillRect(0,0,W,H); g.fillStyle="#111";
+  M.forEach((r,y)=>r.forEach((v,x)=>{ if(v) g.fillRect((x+q)*mod,(y+q)*mod,mod,mod); }));
+  g.textAlign="center"; g.font="700 64px system-ui,-apple-system,Segoe UI,sans-serif"; g.fillText("Forma",W/2,W+40);
+  g.font="500 36px system-ui,-apple-system,Segoe UI,sans-serif"; g.fillStyle="#555"; g.fillText(APP_HOST,W/2,W+100);
+  return c;
+}
+const qrBlob=()=>new Promise(res=>qrCanvas().toBlob(res,"image/png"));
+async function qrDownload(){
+  const b=await qrBlob(); const a=document.createElement("a"); a.href=URL.createObjectURL(b); a.download="forma-qr.png";
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  toast(t("Image du QR code téléchargée.","QR code image downloaded."));
+}
+async function shareLink(){
+  if(navigator.share){ try{ await navigator.share({title:"Forma",text:shareText(),url:APP_URL}); return; }catch(e){ if(e&&e.name==="AbortError") return; } }
+  try{ await navigator.clipboard.writeText(APP_URL); toast(t("Lien copié.","Link copied.")); }
+  catch(e){ toast(APP_URL); }
+}
+async function shareImage(){
+  try{ const f=new File([await qrBlob()],"forma-qr.png",{type:"image/png"}); await navigator.share({files:[f],title:"Forma",text:`${shareText()} ${APP_URL}`}); }
+  catch(e){ if(!(e&&e.name==="AbortError")) qrDownload(); }
+}
 function maybeKofi(){
   // à chaque ouverture de l'app, sauf si désactivé, dès qu'aucune autre fenêtre n'est ouverte
   let tries=0;
   const tick=()=>{
     if(kofiOff()) return;
     if(window.__STANDALONE && S.fb && S.fb.state==="noconfig") return;
-    if($("#sheet-root").innerHTML){ if(++tries<30) setTimeout(tick,1000); return; }
+    if($("#sheet-root").innerHTML||$("#qr-stage")){ if(++tries<30) setTimeout(tick,1000); return; }
     openKofi(false);
   };
   setTimeout(tick,1500);
@@ -3029,6 +3170,12 @@ document.addEventListener("click",async e=>{
     case "coach-key-del": try{ if(refs&&refs.coach) await refs.coach.delete(); localStorage.removeItem("forma-anthropic-key"); }catch(e){} S.coachKey=null; toast(t("Clé supprimée.","Key removed.")); render(); break;
     case "strava-sync": if(S.stravaMode==="api" && (!S.stravaTok || el.dataset.reconnect)) stravaAuthorize(); else syncStrava(); break;
     case "lang-btn": setLang(LANG==="en"?"fr":"en"); break;
+    case "share-btn": openShare(); break;
+    case "qr-present": openPresent(); break;
+    case "qr-close": closePresent(); break;
+    case "share-link": shareLink(); break;
+    case "share-img": shareImage(); break;
+    case "qr-png": qrDownload(); break;
     case "fb-setup": openFbSetup(); break;
     case "fb-save": {
       const c=parseFbConfig($("#fb-paste").value);
@@ -3120,5 +3267,6 @@ try{ matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>re
 new MutationObserver(()=>render()).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
 applyStatic();
 initStore();
+if(/^#(qr|partager)$/.test(location.hash)) setTimeout(openPresent,300); else if(location.hash==="#share") setTimeout(openShare,300);
 maybeKofi();
 </script></body></html>
