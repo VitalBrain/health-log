@@ -223,6 +223,10 @@ body:has(.selbar) .toast{bottom:calc(120px + env(safe-area-inset-bottom,0px))}
 .wz-ex{justify-content:space-between}.wz-exn{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600}.wz-exd{order:3;flex-basis:100%;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.wz-exd .chip{padding:4px 0;justify-content:center;min-width:0}
 .wz-foot>.btn{flex:1}.wz-foot{position:sticky;bottom:-1px;background:var(--card);padding:10px 0 4px;margin-bottom:-4px;z-index:1}
 .wz-prev{padding:12px;border-radius:12px;background:var(--soft);font-size:14px;line-height:1.5}
+.lap-tbl{display:grid;font-size:13px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.lap-h,.lap-r{display:grid;grid-template-columns:28px 1fr 1fr 2.2fr 40px 36px;gap:6px;align-items:center;padding:6px 10px}
+.lap-h{background:var(--soft);font-weight:600;font-size:12px;color:var(--muted)}.lap-r+.lap-r{border-top:1px solid var(--line)}
+.lap-p{position:relative;display:flex;align-items:center;min-height:18px}.lap-p i{position:absolute;left:0;top:2px;bottom:2px;border-radius:4px;opacity:.25}.lap-p b{position:relative;font-variant-numeric:tabular-nums;padding-left:4px}
 .mg-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line)}
 .mg-row:last-child{border-bottom:0}
 .danger-ghost{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,var(--line))}
@@ -785,14 +789,15 @@ const tval=(el,name)=>{ const x=tag(el,name)[0]; return x?x.textContent.trim():n
 function parseTCX(text,fname){
   const doc=new DOMParser().parseFromString(text,"application/xml");
   return tag(doc,"Activity").map(act=>{
-    const laps=tag(act,"Lap"); let sec=0,m=0,cal=0,hrW=0,hrMx=0;
+    const laps=tag(act,"Lap"); let sec=0,m=0,cal=0,hrW=0,hrMx=0; const lapList=[];
     for(const l of laps){ const s=+tval(l,"TotalTimeSeconds")||0; sec+=s; m+=+tval(l,"DistanceMeters")||0; cal+=+tval(l,"Calories")||0;
       const ah=tag(l,"AverageHeartRateBpm")[0]; if(ah) hrW+=(+tval(ah,"Value")||0)*s;
+      const ld=+tval(l,"DistanceMeters")||0; if(ld&&s) lapList.push({d:Math.round(ld),t:Math.round(s),hr:ah?Math.round(+tval(ah,"Value")||0)||null:null,asc:null});
       const mh=tag(l,"MaximumHeartRateBpm")[0]; if(mh) hrMx=Math.max(hrMx,+tval(mh,"Value")||0); }
     let asc=0,prev=null; for(const a of tag(act,"AltitudeMeters")){ const v=+a.textContent; if(prev!=null&&v-prev>0.3) asc+=v-prev; prev=v; }
     const sport=mapSport((act.getAttribute("Sport")||"")+" "+(tval(act,"Notes")||"")+" "+fname);
     const start=tval(act,"Id")||laps[0]?.getAttribute("StartTime");
-    return {date:parseDateStr(start),sport,title:SPORTS[sport].l,dist:m?+(m/1000).toFixed(3):null,dur:Math.round(sec),hr:hrW&&sec?Math.round(hrW/sec):null,hrMax:hrMx||null,cal:cal||null,asc:asc?Math.round(asc):null,src:"garmin-tcx"};
+    return {date:parseDateStr(start),sport,title:SPORTS[sport].l,dist:m?+(m/1000).toFixed(3):null,dur:Math.round(sec),hr:hrW&&sec?Math.round(hrW/sec):null,hrMax:hrMx||null,cal:cal||null,asc:asc?Math.round(asc):null,src:"garmin-tcx",...(lapList.length>1?{laps:lapList.slice(0,80)}:{})};
   }).filter(a=>a.date&&a.dur);
 }
 function parseGPX(text,fname){
@@ -950,12 +955,14 @@ async function syncStrava(){
           if(p.has_heartrate&&p.average_heartrate){ a.hr=Math.round(p.average_heartrate); a.hrMax=p.max_heartrate?Math.round(p.max_heartrate):null; }
           const pe=p.perceived_exertion??p.perceivedExertion; if(typeof pe==="number"&&pe>0) a.rpe=pe;
           if(p.calories&&!a.cal) a.cal=Math.round(p.calories);
+          if(DET_SPORTS.includes(a.sport)) Object.assign(a,normDetail(p));
         }catch(e){ if(["server_not_connected","needs_reauth","not_in_manifest","approval_required","blocked_by_policy"].includes(e?.code)) throw e; }
       }
       if(S.mode==="db"){ const {id,...body}=a; await refs.acts.doc(id).set(body); } else S.acts.push(a);
       n++; setMsg(t(`Import des séances Strava… ${n}/${fresh.length}`,`Importing Strava sessions… ${n}/${fresh.length}`));
     }
     if(S.mode!=="db") lsSet();
+    try{ await syncDetails(needPerf?[]:fresh,setMsg); }catch(e){ if(e?.code==="api_auth") throw e; }
     if(fresh.length&&notifSupported()&&S.set.notifOn&&S.set.notifAnalysis!==false&&Notification.permission==="granted"){
       const all=[...S.acts.filter(x=>!fresh.some(f=>f.id===x.id)),...fresh]; const A=analyzeLast(all,S.plans);
       if(A) showNotif(t(`Séance analysée : ${A.a.title}`,`Session analyzed: ${A.a.title}`),`${A.tag} · ${A.facts.slice(0,3).join(" · ")} — ${A.verdict}`,"forma-last-"+A.a.id);
@@ -1352,7 +1359,8 @@ function analyzeLast(acts,plans){
     if((hard||moderate||st.k==="over")&&np.int==="intense"&&gap<=1) next=t(`Ta prochaine séance prévue, « ${np.title} » (${dayName(np.date)}), est intense : décale-la d'un jour ou passe-la en facile.`,`Your next planned session, “${np.title}” (${dayName(np.date)}), is hard: move it a day or make it easy.`);
     else next=t(`Prochaine séance prévue : « ${np.title} », ${dayName(np.date)}, ${np.dur} min.`,`Next planned session: “${np.title}”, ${dayName(np.date)}, ${np.dur} min.`);
   }
-  return {a,facts,lines,verdict,tag,lvl,next,hard:hard||moderate,veryHard,z};
+  const lap=lapAnalysis(a,plan);
+  return {a,facts,lines,lap,verdict,tag,lvl,next,hard:hard||moderate,veryHard,z};
 }
 
 function analyzeWeek(acts,plans){
@@ -2238,6 +2246,137 @@ function raceCard(compact){
   </section>`;
 }
 
+/* ============ détail des allures (tours, splits au km, meilleurs efforts) ============
+   Stocké sur l'activité : laps / splits = [{d:m, t:s, hr, asc}], best = [{l, t}], det = 1 une fois récupéré.
+   Analysé dans l'app uniquement : le coach Claude n'en reçoit rien quand ça vient de Strava (règles de l'API Strava). */
+const DET_SPORTS=["course","velo","natation"];
+const lapRow=x=>{ const d=+x.distance||0, t=Math.round(+x.moving_time||+x.elapsed_time||0); if(!d||!t) return null;
+  const hr=x.average_heartrate??x.avg_hr, asc=x.total_elevation_gain??x.elevation_gain??x.elevation_difference;
+  return {d:Math.round(d),t,hr:hr?Math.round(hr):null,asc:asc!=null?Math.round(asc):null}; };
+function normDetail(x){
+  const laps=(x.laps||[]).map(lapRow).filter(Boolean).slice(0,80);
+  const splits=(x.splits_metric||[]).map(lapRow).filter(Boolean).slice(0,80);
+  const best=(x.best_efforts||[]).map(b=>({l:b.display_text||b.name||"",t:Math.round(b.unit==="seconds"||b.value!=null?+b.value:(+b.moving_time||+b.elapsed_time||0))})).filter(b=>b.l&&b.t).slice(0,12);
+  return {laps:laps.length>1?laps:[],splits,best,det:1};
+}
+/* allure d'un segment, dans l'unité du sport */
+function segPace(sport,s){
+  if(!s.d||!s.t) return "–";
+  if(sport==="natation"){ const p=s.t/(s.d/100); return `${Math.floor(p/60)}:${pad(Math.round(p%60)%60)}`; }
+  if(sport==="course"){ const p=s.t/(s.d/1000); return `${Math.floor(p/60)}:${pad(Math.round(p%60)%60)}`; }
+  return (s.d/1000/(s.t/3600)).toFixed(1).replace(".",DEC());
+}
+const paceUnit=sport=>sport==="natation"?"/100 m":sport==="course"?"/km":"km/h";
+const segSpd=s=>s.d/s.t;
+const secPer=(sport,v)=>sport==="natation"?100/v:1000/v; // s par 100 m ou par km
+function fmtSecs(s){ s=Math.round(s); return `${Math.floor(s/60)}:${pad(s%60)}`; }
+/* lecture des tours : fractions détectées, régularité, dérive cardiaque */
+function lapAnalysis(a,plan){
+  const out=[], sp=a.sport; if(!DET_SPORTS.includes(sp)) return out;
+  const L=(a.laps||[]).filter(x=>x.d>=50&&x.t>=20);
+  const u=sp==="natation"?t("/100 m","/100 m"):"/km", fast=sp==="velo";
+  const pace=x=>fast?`${(segSpd(x)*3.6).toFixed(1).replace(".",DEC())} km/h`:`${fmtSecs(secPer(sp,segSpd(x)))} ${u}`;
+  if(L.length>=3){
+    const med=median(L.map(segSpd));
+    const work=L.filter(x=>segSpd(x)>=med*1.06);
+    const rest=L.filter(x=>segSpd(x)<med*0.94);
+    if(work.length>=2&&rest.length>=1){
+      const ws=work.map(segSpd), avg=work.reduce((s,x)=>s+x.d,0)/work.reduce((s,x)=>s+x.t,0);
+      const spread=sp==="velo"?((Math.max(...ws)-Math.min(...ws))*3.6).toFixed(1).replace(".",DEC())+" km/h":`${Math.round(secPer(sp,Math.min(...ws))-secPer(sp,Math.max(...ws)))} s${u}`;
+      const dAvg=Math.round(work.reduce((s,x)=>s+x.d,0)/work.length);
+      out.push(t(`Fractions : ${work.length} × ≈ ${dAvg>=1000?fmtKm(dAvg/1000)+" km":dAvg+" m"} à ${pace({d:avg,t:1})} en moyenne (écart entre la plus rapide et la plus lente : ${spread}).`,
+        `Intervals: ${work.length} × ≈ ${dAvg>=1000?fmtKm(dAvg/1000)+" km":dAvg+" m"} at ${pace({d:avg,t:1})} on average (spread fastest to slowest: ${spread}).`));
+      const half=Math.floor(work.length/2), f1=work.slice(0,half), f2=work.slice(-half);
+      if(half>=1){ const s1=f1.reduce((s,x)=>s+x.d,0)/f1.reduce((s,x)=>s+x.t,0), s2=f2.reduce((s,x)=>s+x.d,0)/f2.reduce((s,x)=>s+x.t,0), r=s2/s1-1;
+        if(r<=-0.03) out.push(t(`Tu as ralenti sur la fin (${pace({d:s1,t:1})} → ${pace({d:s2,t:1})}) : départ un peu trop rapide, vise la même allure dès la première.`,`You slowed at the end (${pace({d:s1,t:1})} → ${pace({d:s2,t:1})}): start a little slower and aim for an even pace from rep one.`));
+        else if(r>=0.02) out.push(t("Fractions de plus en plus rapides : bonne gestion, tu avais de la marge.","Intervals got faster: well managed, you had something left."));
+        else out.push(t("Allure très régulière sur les fractions : bien géré.","Very even pacing across the intervals: well managed.")); }
+      const m=plan&&/(\d+)\s*[×x]\s*/.exec(plan.title||"");
+      if(m){ const n=+m[1]; if(work.length<n) out.push(t(`Prévu ${n} répétitions, ${work.length} détectées dans tes tours (vérifie que tu as bien appuyé sur « Lap » à chaque fraction).`,`${n} reps planned, ${work.length} found in your laps (check you pressed “Lap” for each rep).`)); }
+      const hrs=work.filter(x=>x.hr).map(x=>x.hr);
+      if(hrs.length>=2) out.push(t(`FC sur les fractions : ${Math.min(...hrs)} → ${Math.max(...hrs)} bpm.`,`HR across intervals: ${Math.min(...hrs)} → ${Math.max(...hrs)} bpm.`));
+      return out;
+    }
+  }
+  // sortie continue : splits au km (ou tours), première moitié vs seconde
+  const S_=(a.splits&&a.splits.length>=4?a.splits:L).filter(x=>x.d>=(sp==="natation"?50:500));
+  if(S_.length>=4){
+    const h=Math.floor(S_.length/2), A1=S_.slice(0,h), A2=S_.slice(-h);
+    const v=xs=>xs.reduce((s,x)=>s+x.d,0)/xs.reduce((s,x)=>s+x.t,0);
+    const v1=v(A1), v2=v(A2), r=v2/v1-1;
+    const ss=S_.map(segSpd), lab=a.splits&&a.splits.length>=4?t("Kilomètre","Kilometre"):t("Tour","Lap");
+    const fi=ss.indexOf(Math.max(...ss)), sl=ss.indexOf(Math.min(...ss));
+    const asc=S_.some(x=>(x.asc||0)>=15);
+    if(r>=0.02) out.push(t(`Négative split : seconde moitié plus rapide (${pace({d:v1,t:1})} → ${pace({d:v2,t:1})}).`,`Negative split: second half faster (${pace({d:v1,t:1})} → ${pace({d:v2,t:1})}).`));
+    else if(r<=-0.04) out.push(t(`Seconde moitié plus lente (${pace({d:v1,t:1})} → ${pace({d:v2,t:1})})${asc?" — en partie le dénivelé":""} : pars un peu plus prudemment.`,`Second half slower (${pace({d:v1,t:1})} → ${pace({d:v2,t:1})})${asc?" — partly the climbing":""}: start a bit more conservatively.`));
+    else out.push(t(`Allure régulière (${pace({d:v1,t:1})} puis ${pace({d:v2,t:1})}).`,`Even pacing (${pace({d:v1,t:1})} then ${pace({d:v2,t:1})}).`));
+    if(!fast) out.push(t(`${lab} le plus rapide : n° ${fi+1} (${pace(S_[fi])}), le plus lent : n° ${sl+1} (${pace(S_[sl])})${asc?" — en côte, l'allure seule ne dit pas tout":""}.`,`Fastest ${lab.toLowerCase()}: #${fi+1} (${pace(S_[fi])}), slowest: #${sl+1} (${pace(S_[sl])})${asc?" — on hills, pace alone doesn't tell everything":""}.`));
+    const h1=A1.filter(x=>x.hr), h2=A2.filter(x=>x.hr);
+    if(h1.length&&h2.length&&Math.abs(r)<0.03){ const dh=Math.round(median(h2.map(x=>x.hr))-median(h1.map(x=>x.hr)));
+      if(dh>=6) out.push(t(`Dérive cardiaque +${dh} bpm à allure égale : fatigue, chaleur ou hydratation à surveiller.`,`Cardiac drift +${dh} bpm at the same pace: watch fatigue, heat or hydration.`));
+      else if(dh<=2) out.push(t("FC stable du début à la fin : bonne endurance de base.","HR steady from start to finish: solid aerobic base.")); }
+  }
+  return out;
+}
+/* récupération du détail d'une activité Strava */
+async function fetchActDetail(a){
+  if(!a.sid) return null;
+  if(S.stravaMode==="api"){
+    const tok=await stravaToken();
+    const r=await fetch(`/.netlify/functions/strava?action=activity&id=${encodeURIComponent(a.sid)}`,{headers:{Authorization:"Bearer "+tok}});
+    if(r.status===429) throw {code:"rate_limited"}; if(r.status===401) throw {code:"api_auth"}; if(!r.ok) throw {code:"api_error"};
+    return normDetail(await r.json());
+  }
+  if(S.stravaMode==="mcp"&&S.mcp){
+    const r=await S.mcp.callTool("Strava","get_activity_performance",{activity_id:a.sid},{cache:false});
+    return normDetail(r.payload||{});
+  }
+  return null;
+}
+async function saveDetail(a,det){
+  const b={...a,...det};
+  if(S.mode==="db"){ const {id,...body}=b; await refs.acts.doc(id).set(body,{merge:true}); }
+  else { const i=S.acts.findIndex(x=>x.id===a.id); if(i>=0) S.acts[i]=b; lsSet(); }
+  return b;
+}
+/* détails des nouvelles séances et de celles de la semaine (limite pour ménager le quota Strava) */
+async function syncDetails(fresh=[],setMsg){
+  const mon=dayKey(startOfWeek(today0()));
+  const freshIds=new Set(fresh.map(a=>a.id));
+  const pool=[...fresh,...S.acts.filter(a=>!freshIds.has(a.id)&&a.date.slice(0,10)>=mon)]
+    .filter(a=>a.sid&&!a.det&&DET_SPORTS.includes(a.sport)).slice(0,25);
+  let n=0;
+  for(const a of pool){
+    try{ const det=await fetchActDetail(a); if(det){ await saveDetail(a,det); n++; } }
+    catch(e){ if(e?.code==="rate_limited"||e?.code==="server_unavailable") break; if(e?.code==="api_auth") throw e; }
+    if(setMsg) setMsg(t(`Détail des allures… ${n}/${pool.length}`,`Pace details… ${n}/${pool.length}`));
+    await new Promise(r=>setTimeout(r,250));
+  }
+  return n;
+}
+function openActDetail(a){
+  const sp=a.sport, plan=PLANS().find(p=>p.date===a.date.slice(0,10)&&p.sport===sp);
+  const lines=lapAnalysis(a,plan);
+  const tbl=(rows,lab)=>{ const ss=rows.map(segSpd), mx=Math.max(...ss), mn=Math.min(...ss);
+    return `<div class="lap-tbl"><div class="lap-h"><span>${lab}</span><span>${t("Dist.","Dist.")}</span><span>${t("Temps","Time")}</span><span>${t("Allure","Pace")} ${paceUnit(sp)}</span><span>♥</span><span>D+</span></div>
+    ${rows.map((x,i)=>{ const w=mx>mn?20+80*(segSpd(x)-mn)/(mx-mn):60; return `<div class="lap-r"><span>${i+1}</span><span>${x.d>=1000?fmtKm(x.d/1000)+" km":x.d+" m"}</span><span>${fmtSecs(x.t)}</span><span class="lap-p"><i style="width:${w.toFixed(0)}%;background:${sc(sp)}"></i><b>${segPace(sp,x)}</b></span><span>${x.hr??"–"}</span><span>${x.asc!=null&&x.asc>0?x.asc:"–"}</span></div>`; }).join("")}</div>`; };
+  const has=(a.laps&&a.laps.length>1)||(a.splits&&a.splits.length);
+  sheet(`<h2>${esc(a.title)}</h2>
+  <p class="muted" style="margin:0">${fmtDate(parseDay(a.date))} · ${fmtDur(a.dur)}${a.dist?` · ${fmtKm(a.dist)} km`:""}${paceStr(sp,a)?` · ${paceStr(sp,a)}`:""}${a.hr?` · ♥ ${a.hr}`:""}</p>
+  ${lines.length?`<ul class="bullets">${lines.map(l=>`<li>${esc(l)}</li>`).join("")}</ul>`:""}
+  ${has?"":`<div class="empty" id="det-empty">${a.sid&&!a.det?t("Récupération du détail…","Loading details…"):t("Pas de détail des tours pour cette séance (une seule boucle enregistrée, ou séance saisie à la main).","No lap details for this session (a single lap recorded, or entered by hand).")}</div>`}
+  ${a.laps&&a.laps.length>1?`<h3 style="margin:6px 0 0">${t("Tours","Laps")}</h3>${tbl(a.laps,"#")}`:""}
+  ${a.splits&&a.splits.length?`<h3 style="margin:6px 0 0">${t("Kilomètre par kilomètre","Per kilometre")}</h3>${tbl(a.splits,"km")}`:""}
+  ${a.best&&a.best.length?`<h3 style="margin:6px 0 0">${t("Meilleurs efforts","Best efforts")}</h3><div class="row" style="gap:6px;flex-wrap:wrap">${a.best.map(b=>`<span class="pill mut">${esc(b.l)} · ${fmtSecs(b.t)}</span>`).join("")}</div>`:""}
+  ${a.src==="strava"?`<span class="hint">${t("Données Strava, analysées dans l'app uniquement.","Strava data, analyzed in the app only.")}</span>`:""}
+  <button class="btn ghost" data-close>${t("Fermer","Close")}</button>`);
+  if(a.sid&&!a.det&&!S.detBusy){
+    S.detBusy=true;
+    fetchActDetail(a).then(det=>det?saveDetail(a,det):null).then(b=>{ S.detBusy=false; if(b&&$("#det-empty")) openActDetail(b); render(); })
+      .catch(e=>{ S.detBusy=false; const el=$("#det-empty"); if(el) el.textContent=e?.code==="rate_limited"?t("Quota Strava atteint : réessaie dans un quart d'heure.","Strava quota reached: try again in 15 minutes."):t("Détail indisponible pour le moment.","Details unavailable right now."); });
+  }
+}
+
 /* ============ coach (bot) ============ */
 const CHAT_K="forma-chat";
 S.chat=(()=>{ try{ return JSON.parse(localStorage.getItem(CHAT_K)||"[]"); }catch(e){ return []; } })();
@@ -2265,7 +2404,7 @@ Profil : FC max ${S.set.hrMax}, FC repos ${S.set.hrRest}, objectif ${S.set.goalH
 Séances par semaine souhaitées : ${Object.entries(S.set.targets||{}).map(([k,v])=>`${SPORTS[k].l} ${v}`).join(", ")||"automatique"}.
 ${S.set.context?`Contexte et programme de l'athlète (prioritaires : tes conseils doivent les respecter) :\n${S.set.context}\n`:""}${racesCtx()}${progInfo()?`Position dans le programme « ${progInfo().name} » : semaine ${progInfo().w}/${progInfo().n}, phase ${progInfo().phase}, ${progInfo().sumFr}, J-${progInfo().days} avant la course.\n`:""}Indicateurs : forme CTL ${m.ctl.toFixed(0)}, fatigue ATL ${m.atl.toFixed(0)}, fraîcheur TSB ${m.tsb.toFixed(0)}, ratio aigu/chronique ${m.acwr!=null?m.acwr.toFixed(2):"n/d"}, état « ${W.st.l} », historique ${m.histDays} jours.
 Bilan de la semaine (calculé par l'app) : ${W.verdict} ${W.lines.join(" ")}
-Dernière séance (calculée par l'app) : ${A?`${A.a.date.slice(0,10)} ${SPORTS[A.a.sport].l} « ${A.a.title} ». ${A.verdict} ${A.lines.join(" ")} ${A.next}`:"aucune"}
+Dernière séance (calculée par l'app) : ${A?`${A.a.date.slice(0,10)} ${SPORTS[A.a.sport].l} « ${A.a.title} ». ${A.verdict} ${A.lines.join(" ")}${A.a.src!=="strava"&&A.lap.length?" "+A.lap.join(" "):""} ${A.next}`:"aucune"}
 14 dernières séances :
 ${recent.join("\n")||"aucune"}
 Planning à venir :
@@ -2286,7 +2425,7 @@ function localReply(q){
   if(!acts.length) return t("Je n'ai pas encore de séances à analyser. Connecte Strava ou importe un export Garmin dans l'onglet Activités.","I don't have any sessions to analyze yet. Connect Strava or import a Garmin export in the Activities tab.");
   const W=analyzeWeek(acts,plans), A=analyzeLast(acts,plans), m=W.m, td=today0(), tk=dayKey(td);
   const weekTxt=()=>`${W.verdict}\n- ${W.lines.join("\n- ")}`;
-  const lastTxt=()=>A?`${t("Dernière séance","Last session")} : ${A.a.title} (${dayName(A.a.date.slice(0,10))}, ${A.facts.join(" · ")}).\n${A.verdict}\n- ${A.lines.join("\n- ")}${A.next?`\n${A.next}`:""}`:"";
+  const lastTxt=()=>A?`${t("Dernière séance","Last session")} : ${A.a.title} (${dayName(A.a.date.slice(0,10))}, ${A.facts.join(" · ")}).\n${A.verdict}\n- ${[...A.lines,...A.lap].join("\n- ")}${A.next?`\n${A.next}`:""}`:"";
   if(has("bonjour","salut","hello","coucou","hey ","bonsoir")||x==="hi") return t(`Salut ! Je suis le coach Forma. En bref : ${W.st.l.toLowerCase()}. Demande-moi ton bilan de la semaine, l'analyse de ta dernière séance, quoi faire demain, ta fatigue ou ta progression.`,`Hi! I'm the Forma coach. In short: ${W.st.l.toLowerCase()}. Ask me for your weekly review, your last session analysis, what to do tomorrow, your fatigue or your progress.`);
   if(has("semaine","week","bilan","recap","resume","review")&&!has("prochaine","next","planifi","propose")) return weekTxt()+(has("derniere","last")&&A?"\n\n"+lastTxt():"");
   if(has("derniere","dernier","last","hier","yesterday","ma sortie","ma seance","mon footing","mon entrainement","analyse")&&!has("prochaine","next","demain","tomorrow")) return lastTxt();
@@ -2733,7 +2872,7 @@ function actRow(a,actions=true){
   return `<div class="act"><span class="sw" style="background:${sc(a.sport)}"></span>
     <div style="min-width:0"><div class="t">${esc(a.title)}</div>
     <div class="m"><span>${fmtDate(d)}</span><span>${fmtDur(a.dur)}</span>${a.dist?`<span>${fmtKm(a.dist)} km</span>`:""}${p?`<span>${p}</span>`:""}${a.hr?`<span>♥ ${Math.round(a.hr)}${zoneOfHr(a.hr)?` · Z${zoneOfHr(a.hr)}`:""}</span>`:""}<span title="${t("Charge d'entraînement","Training load")}">${Math.round(load(a))} pts</span></div></div>
-    ${actions&&!isDemo()?`<div class="side"><button class="icon-btn" data-edit-act="${a.id}">${t("Modifier","Edit")}</button></div>`:"<span></span>"}</div>`;
+    ${actions&&!isDemo()?`<div class="side">${DET_SPORTS.includes(a.sport)&&(a.sid||(a.laps&&a.laps.length>1))?`<button class="icon-btn" data-act-det="${a.id}" title="${t("Détail des allures","Pace details")}">📊</button>`:""}<button class="icon-btn" data-edit-act="${a.id}">${t("Modifier","Edit")}</button></div>`:"<span></span>"}</div>`;
 }
 function viewDash(){
   const acts=ACTS(), plans=PLANS(); const td=today0(); const m=metrics(acts); const sw=startOfWeek(td);
@@ -2785,7 +2924,7 @@ function bilanHtml(acts,plans){
     <section class="card stack"><div class="row between"><h2>${t("Dernière séance","Last session")}</h2>${A?`<span class="pill ${A.lvl}">${A.tag}</span>`:""}</div>
       ${A?`<div class="lasthead"><span class="sw" style="background:${sc(A.a.sport)}"></span><b>${esc(A.a.title)}</b><span class="muted">${dayName(A.a.date.slice(0,10))}</span></div>
       <div class="facts">${A.facts.map(f=>`<span>${esc(f)}</span>`).join("")}</div>
-      <p class="lead">${esc(A.verdict)}</p>${ul(A.lines)}${A.next?`<p class="hint" style="margin:0">→ ${esc(A.next)}</p>`:""}`:`<div class="empty">${t("Aucune séance pour l'instant.","No sessions yet.")}</div>`}</section>
+      <p class="lead">${esc(A.verdict)}</p>${ul([...A.lines,...A.lap])}${A.a.sid||A.a.laps?`<button class="btn small ghost" data-act-det="${A.a.id}" style="align-self:flex-start">📊 ${t("Détail des allures","Pace details")}</button>`:""}${A.next?`<p class="hint" style="margin:0">→ ${esc(A.next)}</p>`:""}`:`<div class="empty">${t("Aucune séance pour l'instant.","No sessions yet.")}</div>`}</section>
   </div>`;
 }
 function planStatus(p,acts){
@@ -3149,6 +3288,7 @@ document.addEventListener("click",async e=>{
   if(el.dataset.selPlan){ const id=el.dataset.selPlan; S.sel.has(id)?S.sel.delete(id):S.sel.add(id); render(); return; }
   if(el.dataset.mg){ const g=planGroups().find(x=>x[0]===el.dataset.mg); if(!g) return; if(g[0]==="future"&&!el.dataset.confirm){ el.dataset.confirm="1"; el.textContent=t(`Confirmer (${g[2].length})`,`Confirm (${g[2].length})`); el.classList.add("danger"); return; }
     closeSheet(); await delPlansUndoable(g[2],t(`${g[2].length} séance(s) supprimée(s) : ${g[1].toLowerCase()}.`,`${g[2].length} session(s) deleted: ${g[1].toLowerCase()}.`)); render(); return; }
+  if(el.dataset.actDet){ const a=ACTS().find(x=>x.id===el.dataset.actDet); if(a) openActDetail(a); return; }
   if(el.dataset.raceEdit){ const r=(S.set.races||[]).find(x=>x.id===el.dataset.raceEdit); if(r) openRace(r); return; }
   if(el.dataset.wzTpl){ wizTpl(el.dataset.wzTpl); return; }
   if(el.dataset.wzEx){ const [k,d]=el.dataset.wzEx.split("|"); wizEx(k,+d); return; }

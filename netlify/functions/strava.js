@@ -29,5 +29,18 @@ exports.handler = async (event) => {
     const r = await fetch(u, { headers: { Authorization: auth } });
     return { statusCode: r.status, headers: { "content-type": "application/json", "cache-control": "no-store" }, body: await r.text() };
   }
+  if (event.httpMethod === "GET" && q.action === "activity") {
+    // détail d'une activité : tours, splits au km, meilleurs efforts (réponse allégée)
+    const auth = event.headers.authorization || event.headers.Authorization;
+    if (!auth) return json(401, { error: "no_token" });
+    const id = String(q.id || "").replace(/\D/g, "");
+    if (!id) return json(400, { error: "bad_request" });
+    const r = await fetch(`https://www.strava.com/api/v3/activities/${id}?include_all_efforts=false`, { headers: { Authorization: auth } });
+    if (!r.ok) return json(r.status, { error: "strava_error" });
+    const d = await r.json();
+    const pick = (x) => ({ distance: x.distance, moving_time: x.moving_time, elapsed_time: x.elapsed_time, average_heartrate: x.average_heartrate, total_elevation_gain: x.total_elevation_gain, elevation_difference: x.elevation_difference });
+    return json(200, { laps: (d.laps || []).map(pick), splits_metric: (d.splits_metric || []).map(pick),
+      best_efforts: (d.best_efforts || []).map((b) => ({ name: b.name, moving_time: b.moving_time, elapsed_time: b.elapsed_time })) });
+  }
   return json(400, { error: "bad_request" });
 };
