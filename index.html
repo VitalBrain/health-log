@@ -1488,7 +1488,7 @@ function applyTargets(tg){
 }
 
 /* ============ programme semi-marathon ============ */
-const PROG_ID="semi2027", PROG_V=7, PROG_START="2026-11-09", PROG_RACE="2027-03-21", PROG_RACE_NAME="Semi Boucle de Seine";
+const PROG_ID="semi2027", PROG_V=8, PROG_START="2026-11-09", PROG_RACE="2027-03-21", PROG_RACE_NAME="Semi Boucle de Seine";
 const PROG_GOAL="Semi-marathon sous 1:20:26 (record) au Semi Boucle de Seine (Chatou), dimanche 21 mars 2027 — cible 1:19:59 (3:47/km)";
 const PROG_CONTEXT=`Objectif : battre mon record au semi (1:20:26, mars 2024) au Semi-Marathon Boucle de Seine (départ île des Impressionnistes, Chatou), dimanche 21 mars 2027 à 9h. Parcours route roulant, 59 m D+. Cible 1:19:59 (3:47/km). Pas de dossard au Semi de Paris.
 Records : 10 km 36:45 (2024), semi 1:20:26, marathon 2:50:21. Dernière course : Paris-Versailles 16 km à 4:12/km (sept. 2026).
@@ -1504,7 +1504,8 @@ Allures : endurance facile 5:20–5:45/km en Z2 (environ sous 150 bpm), cadence 
 Séance du 17 nov. : 3 × 8 min prévus à 4:05–4:10 courus à 3:47–3:52 (FC 181–182, Z5) : trop vite, niveau probablement meilleur que l'estimation, seuil recalé à 4:00.
 Séance du 8 déc. (Grenoble) : 5 × 1000 m prévus au seuil courus en 3:31–3:33 avec 1 min de récup (FC 178–188, Z5, effort relatif 155) : niveau 5–10 km proche de 2024 (5 km ≈ 17:20, 10 km ≈ 36:30). Seuil recalé à 3:50/km, à condition de tenir la FC sous 179. Ne pas transformer les séances au seuil en courses : c'est la tendance récurrente (séances clés courues 10–20 s/km trop vite).
 
-Plus de rythme à partir du 7 déc. 2026 (moins de Z2, à ma demande) : le footing du vendredi devient une endurance active à 150–160 bpm (5:10–5:30/km, idéale en groupe), sauf semaines allégées, test et affûtage ; la sortie longue du dimanche a des blocs à allure semi presque chaque semaine ; le footing du mercredi (lendemain de la séance clé) reste en vrai Z2 sous 150 bpm. Environ 65–70 % du temps en facile.
+Règle à partir du 14 déc. 2026 (acceptée après 5 séances dures en 8 jours, du 6 au 13 déc.) : 2 séances dures de course par semaine maximum : la séance clé du mardi + une séance du week-end (sortie longue avec blocs OU séance plaisir libre : club, Bastille, 10 km rapide). Tout le reste en vrai facile sous 150 bpm (alerte cardio sur la montre), footing du vendredi compris. Natation et vélo : le cours de natation du mardi tombe le jour dur ; les autres nages restent techniques ou souples ; le vélo reste toujours en endurance (130–145 bpm). Un jour dur = toutes les séances dures du jour ; les autres jours restent faciles quel que soit le sport.
+Séance du 13 déc. : 10 km en 39:54 (FC 172) puis 7 km Z2 : record 10 km (36:45) jouable, semi sous 1:20 réaliste.
 
 Règles : une seule séance dure de course par semaine (mardi), plus les blocs de la sortie longue ; pas de muscu jambes lourde ni de vélo intense la veille du mardi ou du dimanche ; ne pas ajouter de petits runs bonus ; alléger si FC repos +5 bpm, jambes lourdes 2 jours de suite ou sommeil perturbé. Le test 10 km du 24 janvier fixe l'objectif final (36:45 ou mieux : record jouable ; 37:00–37:45 : 1:21–1:22:30 ; 37:45–38:30 : 1:22:30–1:24).
 
@@ -1554,10 +1555,10 @@ function progBuild(){
       if(bike) P(d(2),"velo","Vélo endurance",bike,"facile",`${head} Pédalage souple, sans côtes appuyées.`,"1-2");
       if(!taper){ P(d(3),"renfo","Muscu B — full body",60,"modere",`${head} Squat, soulevé de terre roumain, fentes, tirage, développé. Jambes lourdes autorisées.`);
         P(d(3),"natation","Natation facile (optionnelle)",30,"facile",`${head} Récupération.`,"1-2"); }
-      const ry=w>=5&&!["Allégée","Affûtage","Test"].includes(phase);
+      const ry=w===5;
       if(ry) P(d(4),"course",`Endurance active ${friKm} km (150–160 bpm)`,friKm*5.3,"modere",`${head} Plus de rythme : haut de Z2 / bas de Z3, vers 5:10–5:30/km. Plus vivant qu'un footing sans être une séance dure ; idéal en groupe. Reste sous 160 bpm (samedi repos, sortie longue dimanche).`,"2-3");
       else P(d(4),"course",`Footing EF ${friKm} km + 6 lignes droites`,friKm*5.6+6,"facile",`${head} Lignes droites : 20 s rapides et relâchées, puis 60–90 s de marche.`,"2");
-      P(d(6),"course",lng,lngKm*5.9,test?"intense":/dont|derniers/.test(lng)?"modere":"facile",`${head} ${test?"Le résultat fixe l'objectif final du semi.":"Au-delà de 1h15 : 1 gel toutes les 40–45 min + eau."}`,test?"4-5":/dont|derniers/.test(lng)?"2+4":"2");
+      P(d(6),"course",lng,lngKm*5.9,test?"intense":/dont|derniers/.test(lng)?"modere":"facile",`${head} ${test?"Le résultat fixe l'objectif final du semi.":"Au-delà de 1h15 : 1 gel toutes les 40–45 min + eau."}${w>=6&&!test?" C'est la 2e séance dure de la semaine (avec le mardi) : tu peux la remplacer par une séance plaisir libre (club, Bastille, 10 km rapide), mais jamais les deux. Si tu choisis la séance plaisir, ajoute 5–8 km faciles pour garder le volume.":""}`,test?"4-5":/dont|derniers/.test(lng)?"2+4":"2");
     } else {
       P(d(1),"natation","Cours de natation (léger)",45,"facile",`${head} Semaine de course : nage en souplesse, sans forcer.`,"1-2","08:00");
       P(d(1),"course",`Rappel — ${key}`,keyKm*5.2,"modere",`${head} 15 min EF, ${key}, 10 min de retour au calme.`,"2+4");
@@ -1596,6 +1597,14 @@ function progOverrides(out){
   drop("2026-12-07",/^velo /);
   out.push(T("2026-12-07","natation","Natation de récupération",30,"facile","Lendemain de triathlon : nage souple, pas de muscu jambes.","1-2"));
   note("2026-12-08",/^course /,"Lendemain + 1 du triathlon : décale au mercredi si les jambes sont lourdes.");
+  // Semaine 6 : récupération après 5 séances dures en 8 jours, séance clé décalée au jeudi
+  const W=(date,sport,title,dur,int,notes,zone=null,time=null)=>({date,time:time||S.set.defTime||"18:00",sport,title,dur,int,notes:"Semaine du 14 déc. — "+notes,zone,prog:PROG_ID,gen:false});
+  drop("2026-12-14",/./);
+  drop("2026-12-15",/^course /);
+  out.push(W("2026-12-15","course","Footing EF 8 km",45,"facile","Sous 150 bpm (alerte cardio). La séance clé est décalée à jeudi.","2","18:30"));
+  drop("2026-12-17",/^(course|renfo) /);
+  out.push(W("2026-12-17","course","Séance clé — 3 × 10 min au seuil (3:50/km, FC sous 179), récup 2 min",60,"intense","15–20 min EF d'échauffement, puis 3 × 10 min à 3:50/km en gardant la FC sous 179 (ralentir au-delà), 10 min de retour au calme.","4","18:30"));
+  out.push(W("2026-12-18","renfo","Muscu B — full body (jambes modérées)",50,"modere","Séance clé hier et sortie longue dimanche : jambes à charge modérée, pas d'échec.",null));
   return out;
 }
 function progInfo(d=today0()){
