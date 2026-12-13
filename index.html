@@ -1258,8 +1258,17 @@ function applyAutoHr(){
 function ZONES(){ const m=S.set.hrMax||190; return [1,2,3,4,5].map(z=>({z,l:ZNAME()[z],lo:z===1?null:Math.round(m*ZPCT[z-1]),hi:z===5?m:Math.round(m*ZPCT[z])-1})); }
 function zoneOfHr(hr){ if(!hr||!S.set.hrMax) return null; const x=hr/S.set.hrMax; return x<ZPCT[1]?1:x<ZPCT[2]?2:x<ZPCT[3]?3:x<ZPCT[4]?4:5; }
 function zoneRange(a,b){ const Z=ZONES(); const lo=Z[a-1].lo, hi=Z[b-1].hi; return lo==null?`< ${hi+1} bpm`:`${lo}–${hi} bpm`; }
+const RPE=()=>[null,t("Effort 2–3/10 · très facile","Effort 2–3/10 · very easy"),t("Effort 3–4/10 · conversation complète","Effort 3–4/10 · full conversation"),t("Effort 5–6/10 · phrases courtes","Effort 5–6/10 · short sentences"),t("Effort 7/10 · 3–4 mots","Effort 7/10 · 3–4 words"),t("Effort 8–9/10 · impossible de parler","Effort 8–9/10 · can't talk")];
+const RPEN=[null,"2–3","3–4","5–6","7","8–9"];
+function rpeTxt(code){
+  if(code.includes("+")){ const [a,b]=code.split("+").map(Number); return t(`Effort ${RPEN[a]}/10, blocs à ${RPEN[b]}/10`,`Effort ${RPEN[a]}/10, blocks at ${RPEN[b]}/10`); }
+  const [a,b]=code.split("-").map(Number); if(!b) return RPE()[a];
+  return `Effort ${RPEN[a].split("–")[0]}–${RPEN[b].split("–").pop()}/10`;
+}
+const useRpe=()=>S.set.metric==="rpe";
 function zoneTxt(code){
   if(!code) return "";
+  if(useRpe()) return rpeTxt(code);
   if(code.includes("+")){ const [a,b]=code.split("+").map(Number); return t(`Z${a} (${zoneRange(a,a)}), blocs en Z${b} (${zoneRange(b,b)})`,`Z${a} (${zoneRange(a,a)}), blocks in Z${b} (${zoneRange(b,b)})`); }
   const [a,b]=code.split("-").map(Number); return `Z${a}${b?"–"+b:""} · ${zoneRange(a,b||a)}`;
 }
@@ -1488,7 +1497,7 @@ function applyTargets(tg){
 }
 
 /* ============ programme semi-marathon ============ */
-const PROG_ID="semi2027", PROG_V=8, PROG_START="2026-11-09", PROG_RACE="2027-03-21", PROG_RACE_NAME="Semi Boucle de Seine";
+const PROG_ID="semi2027", PROG_V=9, PROG_START="2026-11-09", PROG_RACE="2027-03-21", PROG_RACE_NAME="Semi Boucle de Seine";
 const PROG_GOAL="Semi-marathon sous 1:20:26 (record) au Semi Boucle de Seine (Chatou), dimanche 21 mars 2027 — cible 1:19:59 (3:47/km)";
 const PROG_CONTEXT=`Objectif : battre mon record au semi (1:20:26, mars 2024) au Semi-Marathon Boucle de Seine (départ île des Impressionnistes, Chatou), dimanche 21 mars 2027 à 9h. Parcours route roulant, 59 m D+. Cible 1:19:59 (3:47/km). Pas de dossard au Semi de Paris.
 Records : 10 km 36:45 (2024), semi 1:20:26, marathon 2:50:21. Dernière course : Paris-Versailles 16 km à 4:12/km (sept. 2026).
@@ -1504,7 +1513,8 @@ Allures : endurance facile 5:20–5:45/km en Z2 (environ sous 150 bpm), cadence 
 Séance du 17 nov. : 3 × 8 min prévus à 4:05–4:10 courus à 3:47–3:52 (FC 181–182, Z5) : trop vite, niveau probablement meilleur que l'estimation, seuil recalé à 4:00.
 Séance du 8 déc. (Grenoble) : 5 × 1000 m prévus au seuil courus en 3:31–3:33 avec 1 min de récup (FC 178–188, Z5, effort relatif 155) : niveau 5–10 km proche de 2024 (5 km ≈ 17:20, 10 km ≈ 36:30). Seuil recalé à 3:50/km, à condition de tenir la FC sous 179. Ne pas transformer les séances au seuil en courses : c'est la tendance récurrente (séances clés courues 10–20 s/km trop vite).
 
-Règle à partir du 14 déc. 2026 (acceptée après 5 séances dures en 8 jours, du 6 au 13 déc.) : 2 séances dures de course par semaine maximum : la séance clé du mardi + une séance du week-end (sortie longue avec blocs OU séance plaisir libre : club, Bastille, 10 km rapide). Tout le reste en vrai facile sous 150 bpm (alerte cardio sur la montre), footing du vendredi compris. Natation et vélo : le cours de natation du mardi tombe le jour dur ; les autres nages restent techniques ou souples ; le vélo reste toujours en endurance (130–145 bpm). Un jour dur = toutes les séances dures du jour ; les autres jours restent faciles quel que soit le sport.
+Règle à partir du 14 déc. 2026 (acceptée après 5 séances dures en 8 jours, du 6 au 13 déc.) : 2 séances dures de course par semaine maximum : la séance clé du mardi + une séance du week-end (sortie longue avec blocs OU séance plaisir libre : club, Bastille, 10 km rapide). Tout le reste en vrai facile (effort 3–4/10, conversation complète), footing du vendredi compris. Natation et vélo : le cours de natation du mardi tombe le jour dur ; les autres nages restent techniques ou souples ; le vélo reste toujours en endurance (130–145 bpm). Un jour dur = toutes les séances dures du jour ; les autres jours restent faciles quel que soit le sport.
+Depuis le 13 déc., l'athlète s'entraîne aux sensations (le cardio varie avec le café, le sommeil…) : footings au test de la parole (effort 3–4/10, conversation complète) ; séances clés à l'allure prévue, jamais plus vite (seuil 3:50 = effort 7/10, 3–4 mots ; allure semi 3:47 = 6–7/10, phrases courtes ; VMA 8–9/10) ; le cardio ne sert que de contrôle après coup. Il note son effort sur 10 dans la description Strava. Attention : ses sensations l'ont souvent fait courir trop vite, d'où le garde-fou de l'allure.
 Séance du 13 déc. : 10 km en 39:54 (FC 172) puis 7 km Z2 : record 10 km (36:45) jouable, semi sous 1:20 réaliste.
 
 Règles : une seule séance dure de course par semaine (mardi), plus les blocs de la sortie longue ; pas de muscu jambes lourde ni de vélo intense la veille du mardi ou du dimanche ; ne pas ajouter de petits runs bonus ; alléger si FC repos +5 bpm, jambes lourdes 2 jours de suite ou sommeil perturbé. Le test 10 km du 24 janvier fixe l'objectif final (36:45 ou mieux : record jouable ; 37:00–37:45 : 1:21–1:22:30 ; 37:45–38:30 : 1:22:30–1:24).
@@ -1521,13 +1531,13 @@ const PROG_WEEKS=[
  [3,"Fondation",42,"10 × 400 m en 1:26–1:28, récup 1 min",10,"Sortie longue 17 km EF",17,8,7,"5"],
  [4,"Allégée",32,"2 × 10 min au seuil (4:00/km), récup 3 min",9,"Sortie longue 13 km EF",13,5,5,"4"],
  [5,"Développement",45,"6 × 1000 m en 3:40, récup 2 min",11,"Sortie longue 18 km, les 4 derniers à 4:15",18,8,8,"4-5"],
- [6,"Développement",48,"3 × 10 min au seuil (3:50/km, FC sous 179), récup 2 min",12,"Sortie longue 19 km dont 2 × 3 km à 3:55",19,9,8,"4"],
+ [6,"Développement",48,"3 × 10 min au seuil (3:50/km, effort 7/10), récup 2 min",12,"Sortie longue 19 km dont 2 × 3 km à 3:55",19,9,8,"4"],
  [7,"Développement",45,"12 × 400 m en 1:20–1:22, récup 1 min",11,"Sortie longue 18 km dont 2 × 4 km à 3:52",18,8,8,"5"],
- [8,"Allégée",36,"20 min continu au seuil (3:50/km, FC sous 179)",10,"Sortie longue 14 km EF",14,6,6,"4"],
+ [8,"Allégée",36,"20 min continu au seuil (3:50/km, effort 7/10)",10,"Sortie longue 14 km EF",14,6,6,"4"],
  [9,"Développement",50,"5 × 1600 m en 3:40, récup 2 min",13,"Sortie longue 20 km dont 3 × 3 km à 4:00",20,9,8,"4-5"],
  [10,"Développement",52,"4 × 2000 m en 3:45, récup 2 min",13,"Sortie longue 20 km dont 2 × 5 km à 4:00",20,10,9,"4"],
  [11,"Test",44,"6 × 300 m vifs, récup 1:30 (rappel)",8,"TEST 10 km à fond (course ou seul) + échauffement",15,11,10,"5"],
- [12,"Spécifique",54,"3 × 15 min au seuil (3:47/km, FC sous 179), récup 3 min",14,"Sortie longue 21 km dont 8 km à 3:55",21,10,9,"4"],
+ [12,"Spécifique",54,"3 × 15 min au seuil (3:47/km, effort 7/10), récup 3 min",14,"Sortie longue 21 km dont 8 km à 3:55",21,10,9,"4"],
  [13,"Spécifique",56,"6 × 1000 m en 3:33, récup 1:30",12,"Sortie longue 22 km dont 10 km à 3:52",22,11,11,"4-5"],
  [14,"Allégée",44,"2 × 5 km à 3:50, récup 3 min",14,"Sortie longue 16 km EF",16,7,7,"4"],
  [15,"Spécifique",58,"4 × 3 km à 3:47, récup 2 min",16,"Sortie longue 22 km dont 12 km à 3:50",22,10,10,"4"],
@@ -1550,7 +1560,7 @@ function progBuild(){
       P(d(0),"renfo",taper?"Muscu A — légère (affûtage)":"Muscu A — haut du corps",taper?40:60,taper?"facile":"modere",`${head} Tractions, dips, développés, rowing + gainage. Jambes légères seulement : pas de squat ni de soulevé de terre lourd (séance clé demain).`);
       P(d(0),"velo","Vélo très facile",taper?30:45,"facile",`${head} Après la muscu ou à un autre moment, pour faire tourner les jambes.`,"1-2");
       P(d(1),"natation","Cours de natation",60,"modere",`${head} Séance clé de course ce soir : évite les séries de battements de jambes à fond. Repas avec féculents le midi.`,"2-3","08:00");
-      P(d(1),"course",`Séance clé — ${key}`,keyKm*5.2,"intense",`${head} 15–20 min EF d'échauffement, puis ${key}, puis 10 min de retour au calme. ≈ ${keyKm} km au total. Échauffement et récupérations en Z1–Z2.${kz==="4"?" Seuil : reste en Z4, ralentis si tu passes en Z5.":""} Collation 1h–1h30 avant. Si le cours de natation t'a vidé, inverse avec le footing de mercredi.`,kz,"18:30");
+      P(d(1),"course",`Séance clé — ${key}`,keyKm*5.2,"intense",`${head} 15–20 min EF d'échauffement, puis ${key}, puis 10 min de retour au calme. ≈ ${keyKm} km au total. Échauffement et récupérations en Z1–Z2.${kz==="4"?" Seuil : effort 7/10, tu peux dire 3–4 mots ; ne cours jamais plus vite que l’allure prévue.":""} Collation 1h–1h30 avant. Si le cours de natation t'a vidé, inverse avec le footing de mercredi.`,kz,"18:30");
       P(d(2),"course",`Footing EF ${wedKm} km`,wedKm*5.6,"facile",`${head} 5:20–5:45/km, cadence 168–172.`,"2");
       if(bike) P(d(2),"velo","Vélo endurance",bike,"facile",`${head} Pédalage souple, sans côtes appuyées.`,"1-2");
       if(!taper){ P(d(3),"renfo","Muscu B — full body",60,"modere",`${head} Squat, soulevé de terre roumain, fentes, tirage, développé. Jambes lourdes autorisées.`);
@@ -1601,9 +1611,9 @@ function progOverrides(out){
   const W=(date,sport,title,dur,int,notes,zone=null,time=null)=>({date,time:time||S.set.defTime||"18:00",sport,title,dur,int,notes:"Semaine du 14 déc. — "+notes,zone,prog:PROG_ID,gen:false});
   drop("2026-12-14",/./);
   drop("2026-12-15",/^course /);
-  out.push(W("2026-12-15","course","Footing EF 8 km",45,"facile","Sous 150 bpm (alerte cardio). La séance clé est décalée à jeudi.","2","18:30"));
+  out.push(W("2026-12-15","course","Footing EF 8 km",45,"facile","Effort 3–4/10 : conversation complète possible. La séance clé est décalée à jeudi.","2","18:30"));
   drop("2026-12-17",/^(course|renfo) /);
-  out.push(W("2026-12-17","course","Séance clé — 3 × 10 min au seuil (3:50/km, FC sous 179), récup 2 min",60,"intense","15–20 min EF d'échauffement, puis 3 × 10 min à 3:50/km en gardant la FC sous 179 (ralentir au-delà), 10 min de retour au calme.","4","18:30"));
+  out.push(W("2026-12-17","course","Séance clé — 3 × 10 min au seuil (3:50/km, effort 7/10), récup 2 min",60,"intense","15–20 min EF d'échauffement, puis 3 × 10 min à 3:50/km (effort 7/10, 3–4 mots ; jamais plus vite que 3:50), 10 min de retour au calme.","4","18:30"));
   out.push(W("2026-12-18","renfo","Muscu B — full body (jambes modérées)",50,"modere","Séance clé hier et sortie longue dimanche : jambes à charge modérée, pas d'échec.",null));
   return out;
 }
@@ -2408,7 +2418,7 @@ function coachSystem(){
 Règles : réponds en ${LANG==="en"?"anglais":"français"}${LANG==="en"?"":", en tutoyant"}, ton direct, concret et bienveillant. 150 mots maximum sauf si on te demande un plan détaillé. Pas de titres markdown ; listes avec « - » autorisées. Appuie-toi uniquement sur les données ci-dessous, cite des chiffres, n'invente rien, et dis quand une donnée manque. Reste cohérent avec le bilan calculé par l'app. En cas de douleur ou de symptôme, conseille de consulter un professionnel de santé.
 
 Date du jour : ${dayKey(td)} (${DAYS_L()[(td.getDay()+6)%7]}).
-Zones cardio (FC max ${S.set.hrMax}${S.set.hrAuto!==false?" détectée automatiquement":""}) : ${ZONES().map(z=>`Z${z.z} ${z.l} ${z.lo==null?"<"+(z.hi+1):z.lo+"–"+z.hi}`).join(", ")} bpm. Donne toujours la zone et la plage de FC cible quand tu proposes une séance.
+Zones cardio (FC max ${S.set.hrMax}${S.set.hrAuto!==false?" détectée automatiquement":""}) : ${ZONES().map(z=>`Z${z.z} ${z.l} ${z.lo==null?"<"+(z.hi+1):z.lo+"–"+z.hi}`).join(", ")} bpm.${useRpe()?" L'athlète s'entraîne AUX SENSATIONS : quand tu proposes une séance, donne l'effort sur 10 et le test de la parole (2–3 très facile ; 3–4 conversation complète ; 5–6 phrases courtes ; 7 seuil, 3–4 mots ; 8–9 impossible de parler) et l'allure pour les séances clés ; le cardio ne sert que de contrôle après coup. Ne donne de FC cible que s'il la demande.":""} Donne toujours la zone et la plage de FC cible quand tu proposes une séance.
 Profil : FC max ${S.set.hrMax}, FC repos ${S.set.hrRest}, objectif ${S.set.goalH} h/semaine, jour de repos ${DAYS_L()[S.set.restDay??0]}, objectif principal : ${S.set.goal||"non précisé"}.
 Séances par semaine souhaitées : ${Object.entries(S.set.targets||{}).map(([k,v])=>`${SPORTS[k].l} ${v}`).join(", ")||"automatique"}.
 ${S.set.context?`Contexte et programme de l'athlète (prioritaires : tes conseils doivent les respecter) :\n${S.set.context}\n`:""}${racesCtx()}${progInfo()?`Position dans le programme « ${progInfo().name} » : semaine ${progInfo().w}/${progInfo().n}, phase ${progInfo().phase}, ${progInfo().sumFr}, J-${progInfo().days} avant la course.\n`:""}Indicateurs : forme CTL ${m.ctl.toFixed(0)}, fatigue ATL ${m.atl.toFixed(0)}, fraîcheur TSB ${m.tsb.toFixed(0)}, ratio aigu/chronique ${m.acwr!=null?m.acwr.toFixed(2):"n/d"}, état « ${W.st.l} », historique ${m.histDays} jours.
@@ -2839,6 +2849,7 @@ function render(){
     } else saveSettings();
   }
   // une fois : passage du programme généré (semi 21 mars 2027) au programme détaillé Semi Boucle de Seine
+  if(!S.set.metricSeed&&!isDemo()&&S.set.prog===PROG_ID){ S.set.metricSeed=1; S.set.metric="rpe"; saveSettings(); }
   if(!S.set.toLegacy9&&!isDemo()&&(S.mode!=="db"||S.plansSynced)&&!S.progLoading&&!S.progMigrating){
     S.set.toLegacy9=1; S.set.toLegacy8=1; S.set.mixSeed7=1; const P=curProg();
     if(P&&P.custom&&P.cfg.tpl==="run_half"){ S.progMigrating=true; saveSettings(); setTimeout(()=>progLoad("mine",legacyProg(),true).then(()=>toast("Programme détaillé Semi Boucle de Seine chargé : plus de rythme à partir du 7 décembre.")).catch(()=>{S.set.toLegacy9=0;}).finally(()=>{S.progMigrating=false;}),0); }
@@ -2944,7 +2955,7 @@ function planStatus(p,acts){
 function planItem(p){
   const [c,l]=planStatus(p,ACTS()); const d=parseDay(p.date);
   const selMode=!!S.sel&&S.tab==="plan", on=selMode&&S.sel.has(p.id);
-  return `<button class="item${selMode?" selectable":""}${on?" selected":""}" style="--c:${sc(p.sport)}" ${selMode?`data-sel-plan="${p.id}" aria-pressed="${on}"`:`data-edit-plan="${p.id}"`}><span class="it">${selMode?`<span class="tick" aria-hidden="true">${on?"✓":""}</span>`:""}${esc(p.title)}</span><span class="im"><span>${DAYS()[(d.getDay()+6)%7]} ${d.getDate()}${p.time?` · ${p.time}`:""}</span><span>${p.dur} min</span><span>${INT()[p.int]||""}</span>${planZone(p)?`<span class="zone">♥ ${esc(zoneTxt(planZone(p)))}</span>`:""}<span class="pill ${c}">${l}</span></span></button>`;
+  return `<button class="item${selMode?" selectable":""}${on?" selected":""}" style="--c:${sc(p.sport)}" ${selMode?`data-sel-plan="${p.id}" aria-pressed="${on}"`:`data-edit-plan="${p.id}"`}><span class="it">${selMode?`<span class="tick" aria-hidden="true">${on?"✓":""}</span>`:""}${esc(p.title)}</span><span class="im"><span>${DAYS()[(d.getDay()+6)%7]} ${d.getDate()}${p.time?` · ${p.time}`:""}</span><span>${p.dur} min</span><span>${INT()[p.int]||""}</span>${planZone(p)?`<span class="zone">${useRpe()?"":"♥ "}${esc(zoneTxt(planZone(p)))}</span>`:""}<span class="pill ${c}">${l}</span></span></button>`;
 }
 function viewPlan(){
   const acts=ACTS(), plans=PLANS(); const mon=addDays(startOfWeek(today0()),S.weekOff*7); const tk=dayKey(today0());
@@ -3032,6 +3043,7 @@ function viewSet(){
       <div class="f"><label for="s-hrmax">${t("FC max (bpm)","Max HR (bpm)")}</label><input id="s-hrmax" type="number" inputmode="numeric" min="120" max="230" value="${s.hrMax}"></div>
       <div class="f"><label for="s-hrrest">${t("FC repos (bpm)","Resting HR (bpm)")}</label><input id="s-hrrest" type="number" inputmode="numeric" min="30" max="100" value="${s.hrRest}"></div>
     </div>
+    <div class="f"><label for="s-metric">${t("Repère d'intensité des séances","Session intensity guide")}</label><select id="s-metric"><option value="hr" ${s.metric!=="rpe"?"selected":""}>${t("Zones cardio (bpm)","Heart-rate zones (bpm)")}</option><option value="rpe" ${s.metric==="rpe"?"selected":""}>${t("Sensations : effort sur 10 + test de la parole","Feel: effort out of 10 + talk test")}</option></select></div>
     <label class="check"><input type="checkbox" id="s-hrauto" ${s.hrAuto!==false?"checked":""}> ${t("Déterminer la FC max automatiquement à partir de mes séances","Work out my max HR automatically from my sessions")}</label>
     <p class="hint" style="margin:0">${s.hrAuto!==false?(()=>{ const d=hrMaxDetect(); return d?t(`FC max détectée : ${d.v} bpm (2e valeur la plus haute sur ${d.n} séances avec cardio des 12 derniers mois). Elle se met à jour à chaque nouvelle séance.`,`Detected max HR: ${d.v} bpm (2nd highest value across ${d.n} sessions with HR over the last 12 months). It updates with every new session.`):t("Pas encore de séance avec cardio : la valeur saisie est utilisée.","No session with HR yet: the value entered is used."); })():t("Ta montre Garmin les affiche dans Garmin Connect → Statistiques de santé. Elles servent au calcul de la charge et de l'intensité.","Your Garmin watch shows them in Garmin Connect → Health Stats. They're used to compute training load and intensity.")}</p>
     <div class="zones">${ZONES().map(z=>`<div class="zr"><b>Z${z.z}</b><span>${esc(z.l)}</span><span class="mono">${z.lo==null?`< ${z.hi+1}`:`${z.lo}–${z.hi}`} bpm</span></div>`).join("")}</div>
@@ -3392,6 +3404,7 @@ document.addEventListener("change",e=>{
   if(id==="push-on"){ setPush(e.target.checked); return; }
   if(id==="notif-eve"){ S.set.notifEve=e.target.checked; saveSettings(); syncPush(true); toast(t("Rappel de la veille mis à jour.","Evening reminder updated.")); return; }
   if(id==="eve-time"){ S.set.eveTime=v||"20:00"; saveSettings(); syncPush(true); toast(t(`Rappel de la veille à ${S.set.eveTime}.`,`Evening reminder at ${S.set.eveTime}.`)); return; }
+  if(id==="s-metric"){ S.set.metric=e.target.value; saveSettings(); render(); toast(t("Repère d'intensité enregistré.","Intensity guide saved.")); return; }
   if(id==="s-hrauto"){ S.set.hrAuto=e.target.checked; if(e.target.checked) applyAutoHr(); saveSettings(); render(); toast(t("Réglage cardio enregistré.","HR setting saved.")); return; }
   if(id==="notif-analysis"){ S.set.notifAnalysis=e.target.checked; saveSettings(); return; }
   if(id==="notif-lead"){ S.set.notifLead=+v; saveSettings(); scheduleNotifs(); syncPush(true); toast(t("Rappel mis à jour.","Reminder updated.")); return; }
