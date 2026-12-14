@@ -1497,7 +1497,7 @@ function applyTargets(tg){
 }
 
 /* ============ programme semi-marathon ============ */
-const PROG_ID="semi2027", PROG_V=10, PROG_START="2026-11-09", PROG_RACE="2027-03-21", PROG_RACE_NAME="Semi Boucle de Seine";
+const PROG_ID="semi2027", PROG_V=11, PROG_START="2026-11-09", PROG_RACE="2027-03-21", PROG_RACE_NAME="Semi Boucle de Seine";
 const PROG_GOAL="Semi-marathon sous 1:20:26 (record) au Semi Boucle de Seine (Chatou), dimanche 21 mars 2027 — cible 1:19:59 (3:47/km)";
 const PROG_CONTEXT=`Objectif : battre mon record au semi (1:20:26, mars 2024) au Semi-Marathon Boucle de Seine (départ île des Impressionnistes, Chatou), dimanche 21 mars 2027 à 9h. Parcours route roulant, 59 m D+. Cible 1:19:59 (3:47/km). Pas de dossard au Semi de Paris.
 Records : 10 km 36:45 (2024), semi 1:20:26, marathon 2:50:21. Dernière course : Paris-Versailles 16 km à 4:12/km (sept. 2026).
@@ -1611,7 +1611,7 @@ function progOverrides(out){
   const W=(date,sport,title,dur,int,notes,zone=null,time=null)=>({date,time:time||S.set.defTime||"18:00",sport,title,dur,int,notes:"Semaine du 14 déc. — "+notes,zone,prog:PROG_ID,gen:false});
   drop("2026-12-14",/./);
   drop("2026-12-15",/^course /);
-  out.push(W("2026-12-15","course","Footing EF 8 km",45,"facile","Effort 3–4/10 : conversation complète possible. La séance clé est décalée à jeudi.","2","18:30"));
+  out.push(W("2026-12-14","course","Footing EF 8 km",45,"facile","Effort 3–4/10 : conversation complète possible. Avancé au lundi pour laisser mardi à la natation et à la muscu ; la séance clé est jeudi.","2","18:30"));
   drop("2026-12-17",/^(course|renfo) /);
   out.push(W("2026-12-17","course","Séance clé — 3 × 10 min au seuil (3:50/km, effort 7/10), récup 2 min",60,"intense","15–20 min EF d'échauffement, puis 3 × 10 min à 3:50/km (effort 7/10, 3–4 mots ; jamais plus vite que 3:50), 10 min de retour au calme.","4","18:30"));
   out.push(W("2026-12-14","renfo","Muscu A — haut du corps (+ muscle-up)",50,"modere","Salle accessible lundi et mardi cette semaine. Rien pour les jambes : c'est ton jour de récupération. Progression muscle-up en début de séance (tractions explosives, descentes lentes), sans aller à l'échec.",null));
