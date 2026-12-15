@@ -1497,7 +1497,7 @@ function applyTargets(tg){
 }
 
 /* ============ programme semi-marathon ============ */
-const PROG_ID="semi2027", PROG_V=11, PROG_START="2026-11-09", PROG_RACE="2027-03-21", PROG_RACE_NAME="Semi Boucle de Seine";
+const PROG_ID="semi2027", PROG_V=12, PROG_START="2026-11-09", PROG_RACE="2027-03-21", PROG_RACE_NAME="Semi Boucle de Seine";
 const PROG_GOAL="Semi-marathon sous 1:20:26 (record) au Semi Boucle de Seine (Chatou), dimanche 21 mars 2027 — cible 1:19:59 (3:47/km)";
 const PROG_CONTEXT=`Objectif : battre mon record au semi (1:20:26, mars 2024) au Semi-Marathon Boucle de Seine (départ île des Impressionnistes, Chatou), dimanche 21 mars 2027 à 9h. Parcours route roulant, 59 m D+. Cible 1:19:59 (3:47/km). Pas de dossard au Semi de Paris.
 Records : 10 km 36:45 (2024), semi 1:20:26, marathon 2:50:21. Dernière course : Paris-Versailles 16 km à 4:12/km (sept. 2026).
@@ -1614,6 +1614,12 @@ function progOverrides(out){
   out.push(W("2026-12-14","course","Footing EF 8 km",45,"facile","Effort 3–4/10 : conversation complète possible. Avancé au lundi pour laisser mardi à la natation et à la muscu ; la séance clé est jeudi.","2","18:30"));
   drop("2026-12-17",/^(course|renfo) /);
   out.push(W("2026-12-17","course","Séance clé — 3 × 10 min au seuil (3:50/km, effort 7/10), récup 2 min",60,"intense","15–20 min EF d'échauffement, puis 3 × 10 min à 3:50/km (effort 7/10, 3–4 mots ; jamais plus vite que 3:50), 10 min de retour au calme.","4","18:30"));
+  // Pas de vélo jusqu'au 24 déc. : course + natation
+  for(const d of ["2026-12-16","2026-12-17","2026-12-18","2026-12-19","2026-12-20","2026-12-21","2026-12-22","2026-12-23","2026-12-24"]) drop(d,/^velo /);
+  out.push(W("2026-12-16","natation","Natation technique (optionnelle)",35,"facile","Pas de vélo jusqu'au 24 déc. : remplace le vélo endurance. Tuba et pull-buoy, éducatifs, nage souple. Effort 3/10.",null));
+  out.push(W("2026-12-23","natation","Natation technique (optionnelle)",35,"facile","Pas de vélo jusqu'au 24 déc. : remplace le vélo endurance. Tuba et pull-buoy, éducatifs, nage souple. Effort 3/10.",null));
+  for(const d of ["2026-12-22","2026-12-29"]){ drop(d,/^natation /); out.push(W(d,"natation","Natation libre (pas de cours pendant les fêtes)",45,"modere","Le cours du mardi reprend en janvier. 1 500–2 000 m : échauffement, éducatifs au tuba, 4–6 × 100 m pull-buoy (+ plaquettes si les épaules vont bien), retour au calme.",null,"08:00")); }
+  out.push(W("2026-12-21","autre","Mobilité 20–30 min",25,"facile","Pas de vélo jusqu'au 24 déc. : remplace le vélo très facile du lundi. Hanches, mollets, ischios, haut du dos.",null));
   out.push(W("2026-12-14","renfo","Muscu A — haut du corps (+ muscle-up)",50,"modere","Salle accessible lundi et mardi cette semaine. Rien pour les jambes : c'est ton jour de récupération. Progression muscle-up en début de séance (tractions explosives, descentes lentes), sans aller à l'échec.",null));
   out.push(W("2026-12-15","renfo","Muscu B — full body",55,"modere","Squat, soulevé de terre roumain, fentes, tirage, développé. Charges normales mais 1–2 répétitions en réserve : séance clé jeudi. Fais le footing avant la muscu, ou à un autre moment de la journée.",null));
   return out;
