@@ -118,6 +118,11 @@ details li{margin-bottom:4px}
 .day .dn{font-family:var(--f-display);font-weight:700;font-size:18px}
 .item{border-radius:8px;padding:7px 9px;font-size:13.5px;border-left:4px solid var(--c,var(--muted));background:var(--soft);display:flex;flex-direction:column;gap:2px;text-align:left;border-top:0;border-right:0;border-bottom:0;width:100%}
 .item .it{font-weight:600;overflow-wrap:anywhere}
+.pi{position:relative}.pi.has-tg .item{padding-right:40px}.pi.is-done .item .it{opacity:.75}
+.done-tg{position:absolute;top:50%;right:7px;transform:translateY(-50%);width:28px;height:28px;border-radius:50%;border:1.5px solid var(--line);background:var(--card);color:transparent;font-weight:700;font-size:14px;line-height:1;cursor:pointer;display:grid;place-items:center;padding:0}
+.done-tg:hover{border-color:var(--good);color:var(--good)}
+.done-tg[aria-pressed="true"]{background:var(--good);border-color:var(--good);color:#fff}
+.done-tg:disabled{cursor:default;opacity:.85}
 .item .im{font-size:12px;color:var(--muted);display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .item.done-act{background:transparent;border:1px dashed var(--line);border-left:4px solid var(--c)}
 .addday{background:none;border:1px dashed var(--line);border-radius:8px;color:var(--muted);padding:5px;font-size:13px;margin-top:auto}
@@ -838,13 +843,14 @@ async function importFiles(files){
   if(S.mode==="db"){
     for(const a of fresh){ try{ await putAct(a); }catch(e){ if(e?.code==="quota_exceeded"){ toast(t("Stockage plein : supprime d'anciennes activités.","Storage full: delete some old activities.")); break; } } n++; if(status) status.textContent=t(`Import en cours… ${n}/${fresh.length}`,`Importing… ${n}/${fresh.length}`); }
   } else { S.acts.push(...fresh); lsSet(); n=fresh.length; }
+  try{ await replacePlanActs(fresh); }catch(e){}
   if(status) status.textContent="";
   toast(t(`${n} activité(s) importée(s)${dup?`, ${dup} doublon(s) ignoré(s)`:""}.`,`${n} activit${n>1?"ies":"y"} imported${dup?`, ${dup} duplicate(s) skipped`:""}.`)+(errors.length?" "+errors[0]:""));
   render();
 }
 
 /* ============ synchro Strava ============ */
-function findDup(a){ const t=Date.parse(a.date); return S.acts.some(b=>b.id!==a.id && b.sport===a.sport && Math.abs(Date.parse(b.date)-t)<6*60e3); }
+function findDup(a){ const t=Date.parse(a.date); return S.acts.some(b=>b.id!==a.id && b.src!=="plan" && b.sport===a.sport && Math.abs(Date.parse(b.date)-t)<6*60e3); }
 function fromStrava(x){
   const sm=x.summary||{}; const sport=mapSport((x.sport_type||"")+" "+(x.name||""));
   const dist=sm.distance?+(sm.distance/1000).toFixed(3):null;
@@ -962,6 +968,7 @@ async function syncStrava(){
       n++; setMsg(t(`Import des séances Strava… ${n}/${fresh.length}`,`Importing Strava sessions… ${n}/${fresh.length}`));
     }
     if(S.mode!=="db") lsSet();
+    try{ await replacePlanActs(fresh); }catch(e){}
     try{ await syncDetails(needPerf?[]:fresh,setMsg); }catch(e){ if(e?.code==="api_auth") throw e; }
     if(fresh.length&&notifSupported()&&S.set.notifOn&&S.set.notifAnalysis!==false&&Notification.permission==="granted"){
       const all=[...S.acts.filter(x=>!fresh.some(f=>f.id===x.id)),...fresh]; const A=analyzeLast(all,S.plans);
@@ -1420,7 +1427,7 @@ async function shiftPlans(list,days){
 }
 function planGroups(){
   const tk=dayKey(today0()), fut=S.plans.filter(p=>p.date>=tk&&!String(p.id).startsWith("dp"));
-  const acts=ACTS(); const isDone=p=>acts.some(a=>a.date.slice(0,10)===p.date&&a.sport===p.sport);
+  const acts=ACTS(); const isDone=p=>planIsDone(p,acts);
   return [
     ["dups",t("Doublons (même jour, même sport, même séance)","Duplicates (same day, sport and session)"),findDuplicatePlans()],
     ["prog",t("Séances du programme à venir","Upcoming plan sessions"),fut.filter(p=>p.prog)],
@@ -2954,15 +2961,48 @@ function bilanHtml(acts,plans){
       <p class="lead">${esc(A.verdict)}</p>${ul([...A.lines,...A.lap])}${A.a.sid||A.a.laps?`<button class="btn small ghost" data-act-det="${A.a.id}" style="align-self:flex-start">📊 ${t("Détail des allures","Pace details")}</button>`:""}${A.next?`<p class="hint" style="margin:0">→ ${esc(A.next)}</p>`:""}`:`<div class="empty">${t("Aucune séance pour l'instant.","No sessions yet.")}</div>`}</section>
   </div>`;
 }
+/* ---- marquer une séance comme faite ----
+   Cocher crée une activité « depuis le plan » (src:"plan", id pd-<plan>) pour qu'elle compte dans la charge et les bilans ;
+   si une vraie activité du même sport est importée ce jour-là, elle la remplace. */
+const planRealAct=(p,acts=ACTS())=>acts.find(a=>a.date.slice(0,10)===p.date&&a.sport===p.sport&&a.src!=="plan");
+const planIsDone=(p,acts=ACTS())=>!!p.done||acts.some(a=>a.date.slice(0,10)===p.date&&a.sport===p.sport);
+const RPE_OF={facile:3,modere:5,intense:7};
+function planDoneAct(p){ return {id:"pd-"+p.id,fromPlan:p.id,date:`${p.date}T${p.time||"12:00"}`,sport:p.sport,title:p.title,dist:null,dur:Math.round((+p.dur||0)*60),hr:null,hrMax:null,cal:null,asc:null,rpe:RPE_OF[p.int]||5,src:"plan"}; }
+async function togglePlanDone(id){
+  const p=S.plans.find(x=>x.id===id); if(!p||String(id).startsWith("dp")) return;
+  if(p.date>dayKey(today0())){ toast(t("Cette séance est à venir : tu pourras la cocher le jour J.","This session is upcoming: you can tick it on the day.")); return; }
+  const pdId="pd-"+p.id, pd=S.acts.find(a=>a.id===pdId);
+  if(!p.done){
+    await putPlan({...p,done:true});
+    if(!planRealAct(p,S.acts)&&!pd) await putAct(planDoneAct(p));
+    render();
+    toast(t(`« ${p.title} » marquée comme faite.`,`“${p.title}” marked as done.`),t("Annuler","Undo"),()=>togglePlanDone(id));
+  } else {
+    await putPlan({...p,done:false});
+    if(pd) await delAct(pdId);
+    render();
+    toast(t("Séance remise à faire.","Session marked as not done."));
+  }
+}
+/* après un import : une vraie activité remplace l'activité créée en cochant la séance */
+async function replacePlanActs(fresh){
+  let n=0;
+  for(const a of fresh){ if(a.src==="plan") continue;
+    const pd=S.acts.filter(x=>x.src==="plan"&&x.sport===a.sport&&x.date.slice(0,10)===a.date.slice(0,10));
+    for(const x of pd){ try{ await delAct(x.id); n++; }catch(e){} } }
+  return n;
+}
 function planStatus(p,acts){
   const tk=dayKey(today0());
-  const done=acts.some(a=>a.date.slice(0,10)===p.date&&a.sport===p.sport);
+  const done=planIsDone(p,acts);
   if(done) return ["good",t("Fait","Done")]; if(p.date<tk) return ["bad",t("Manqué","Missed")]; if(p.date===tk) return ["info",t("Aujourd'hui","Today")]; return ["mut",t("Prévu","Planned")];
 }
 function planItem(p){
   const [c,l]=planStatus(p,ACTS()); const d=parseDay(p.date);
   const selMode=!!S.sel&&S.tab==="plan", on=selMode&&S.sel.has(p.id);
-  return `<button class="item${selMode?" selectable":""}${on?" selected":""}" style="--c:${sc(p.sport)}" ${selMode?`data-sel-plan="${p.id}" aria-pressed="${on}"`:`data-edit-plan="${p.id}"`}><span class="it">${selMode?`<span class="tick" aria-hidden="true">${on?"✓":""}</span>`:""}${esc(p.title)}</span><span class="im"><span>${DAYS()[(d.getDay()+6)%7]} ${d.getDate()}${p.time?` · ${p.time}`:""}</span><span>${p.dur} min</span><span>${INT()[p.int]||""}</span>${planZone(p)?`<span class="zone">${useRpe()?"":"♥ "}${esc(zoneTxt(planZone(p)))}</span>`:""}<span class="pill ${c}">${l}</span></span></button>`;
+  const tk=dayKey(today0()), real=!!planRealAct(p), done=planIsDone(p), canTick=!selMode&&p.date<=tk&&!String(p.id).startsWith("dp");
+  const tick=canTick?`<button class="done-tg" data-done-plan="${p.id}" aria-pressed="${done}" ${real?`disabled title="${t("Réalisée : activité importée","Done: activity imported")}"`:`title="${done?t("Remettre à faire","Mark as not done"):t("Marquer comme faite","Mark as done")}"`} aria-label="${done?t("Remettre à faire","Mark as not done"):t("Marquer comme faite","Mark as done")} : ${esc(p.title)}">✓</button>`:"";
+  return `<div class="pi${canTick?" has-tg":""}${done?" is-done":""}"><button class="item${selMode?" selectable":""}${on?" selected":""}" style="--c:${sc(p.sport)}" ${selMode?`data-sel-plan="${p.id}" aria-pressed="${on}"`:`data-edit-plan="${p.id}"`}><span class="it">${selMode?`<span class="tick" aria-hidden="true">${on?"✓":""}</span>`:""}${esc(p.title)}</span><span class="im"><span>${DAYS()[(d.getDay()+6)%7]} ${d.getDate()}${p.time?` · ${p.time}`:""}</span><span>${p.dur} min</span><span>${INT()[p.int]||""}</span>${planZone(p)?`<span class="zone">${useRpe()?"":"♥ "}${esc(zoneTxt(planZone(p)))}</span>`:""}<span class="pill ${c}">${l}</span></span></button>${tick}</div>`;
 }
 function viewPlan(){
   const acts=ACTS(), plans=PLANS(); const mon=addDays(startOfWeek(today0()),S.weekOff*7); const tk=dayKey(today0());
@@ -3249,7 +3289,8 @@ function openPlan(p,dateK){
   </div>
   ${isNew?"":`<div class="row"><button type="button" class="btn small ghost" data-shift="-1">← ${t("Veille","Day before")}</button><button type="button" class="btn small ghost" data-shift="1">${t("Lendemain","Day after")} →</button></div>`}
   ${!isNew&&similarPlans(p).length?`<label class="check"><input type="checkbox" id="p-series"> ${t(`Appliquer l'heure, la durée et l'intensité aux ${similarPlans(p).length} séance(s) similaire(s) à venir (même sport, même jour de la semaine${p.prog?", programme":""})`,`Apply time, duration and intensity to the ${similarPlans(p).length} similar upcoming session(s) (same sport, same weekday${p.prog?", plan":""})`)}</label>`:""}
-  <p class="hint" style="margin:0">${t("La séance passe en « Fait » dès qu'une activité du même sport est importée ce jour-là.","The session turns “Done” as soon as an activity of the same sport is imported that day.")}</p>
+  ${!isNew&&p.date<=dayKey(today0())&&!String(p.id).startsWith("dp")&&!planRealAct(p)?`<button type="button" class="btn small ${p.done?"ghost":""}" data-done-plan="${p.id}" data-close-after="1" style="align-self:flex-start">${p.done?t("↺ Remettre à faire","↺ Mark as not done"):t("✓ Marquer comme faite","✓ Mark as done")}</button>`:""}
+  <p class="hint" style="margin:0">${t("La séance passe en « Fait » dès qu'une activité du même sport est importée ce jour-là, ou quand tu la coches.","The session turns “Done” as soon as an activity of the same sport is imported that day, or when you tick it.")}</p>
   <div class="row between">${isNew?"<span></span>":`<button type="button" class="btn small ghost danger-ghost" id="p-del" data-id="${p.id}">🗑 ${t("Supprimer","Delete")}</button>`}<div class="row"><button type="button" class="btn ghost" data-close>${t("Annuler","Cancel")}</button><button class="btn" type="submit">${t("Enregistrer","Save")}</button></div></div>
   </form>`);
   $("#plan-form").addEventListener("submit",async e=>{
@@ -3257,6 +3298,8 @@ function openPlan(p,dateK){
     const obj={...p,id:(p.id&&!String(p.id).startsWith("dp"))?p.id:"p"+uid(),title:$("#p-title").value.trim()||SPORTS[sp].l,sport:sp,date:$("#p-date").value,time:$("#p-time").value||"",dur:parseInt($("#p-dur").value)||45,int:$("#p-int").value,notes:$("#p-notes").value.trim(),gen:false};
     try{
       await putPlan(obj);
+      const pd=obj.done&&S.acts.find(a=>a.id==="pd-"+obj.id);
+      if(pd&&(pd.date.slice(0,10)!==obj.date||pd.sport!==obj.sport||pd.dur!==Math.round(obj.dur*60)||pd.title!==obj.title)){ if(planRealAct(obj)) await delAct(pd.id); else await putAct(planDoneAct(obj)); }
       if(!isNew&&$("#p-series")?.checked){ const sim=similarPlans(p); for(const x of sim) await putPlan({...x,time:obj.time,dur:obj.dur,int:obj.int}); closeSheet(); toast(t(`Séance et ${sim.length} séance(s) similaire(s) mises à jour.`,`Session and ${sim.length} similar session(s) updated.`)); }
       else { closeSheet(); toast(t("Séance planifiée.","Session planned.")); }
     }catch(err){ toast(t("Enregistrement impossible : réessaie.","Couldn't save: try again.")); }
@@ -3316,6 +3359,7 @@ document.addEventListener("click",async e=>{
   if(el.dataset.selPlan){ const id=el.dataset.selPlan; S.sel.has(id)?S.sel.delete(id):S.sel.add(id); render(); return; }
   if(el.dataset.mg){ const g=planGroups().find(x=>x[0]===el.dataset.mg); if(!g) return; if(g[0]==="future"&&!el.dataset.confirm){ el.dataset.confirm="1"; el.textContent=t(`Confirmer (${g[2].length})`,`Confirm (${g[2].length})`); el.classList.add("danger"); return; }
     closeSheet(); await delPlansUndoable(g[2],t(`${g[2].length} séance(s) supprimée(s) : ${g[1].toLowerCase()}.`,`${g[2].length} session(s) deleted: ${g[1].toLowerCase()}.`)); render(); return; }
+  if(el.dataset.donePlan){ if(el.dataset.closeAfter) closeSheet(); el.disabled=true; try{ await togglePlanDone(el.dataset.donePlan); }catch(err){ toast(t("Enregistrement impossible : réessaie.","Couldn't save: try again.")); render(); } return; }
   if(el.dataset.actDet){ const a=ACTS().find(x=>x.id===el.dataset.actDet); if(a) openActDetail(a); return; }
   if(el.dataset.raceEdit){ const r=(S.set.races||[]).find(x=>x.id===el.dataset.raceEdit); if(r) openRace(r); return; }
   if(el.dataset.wzTpl){ wizTpl(el.dataset.wzTpl); return; }
