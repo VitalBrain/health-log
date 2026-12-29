@@ -1679,9 +1679,9 @@ function applyTargets(tg){
 }
 
 /* ============ programme semi-marathon ============ */
-const PROG_ID="semi2027", PROG_V=14, PROG_START="2026-11-09", PROG_RACE="2027-03-14", PROG_RACE_NAME="Grand Semi du Grand Paris";
+const PROG_ID="semi2027", PROG_V=15, PROG_START="2026-11-09", PROG_RACE="2027-03-14", PROG_RACE_NAME="Grand Semi du Grand Paris";
 const PROG_GOAL="Semi-marathon sous 1:20:26 (record) au Grand Semi de La Grande Course du Grand Paris, dimanche 14 mars 2027 — cible 1:19:59 (3:47/km)";
-const PROG_CONTEXT=`Objectif : battre mon record au semi (1:20:26, mars 2024) au Grand Semi de La Grande Course du Grand Paris, dimanche 14 mars 2027 (inscription validée le 29 déc. 2026) : départ bois de Vincennes, arrivée sur la piste du Stade de France (Saint-Denis), parcours route roulant (environ +55 m). Cible 1:19:59 (3:47/km). Course secondaire : un 10 km le dimanche 21 mars, une semaine après, en course plaisir (effort 8/10, pas de record visé), semaine de récupération entre les deux. Inscrit aussi au semi Boucle de Seine (21 mars) : à annuler ou transférer.
+const PROG_CONTEXT=`Objectif : battre mon record au semi (1:20:26, mars 2024) au Grand Semi de La Grande Course du Grand Paris, dimanche 14 mars 2027 (inscription validée le 29 déc. 2026) : départ bois de Vincennes, arrivée sur la piste du Stade de France (Saint-Denis), parcours route roulant (environ +55 m). Cible 1:19:59 (3:47/km). Course secondaire : les Foulées d'Aubergenville (10 km, Yvelines), dimanche 21 mars à 10h, une semaine après, en course plaisir (effort 8/10, pas de record visé), semaine de récupération entre les deux. Inscrit aussi au semi Boucle de Seine (21 mars) : à annuler ou transférer.
 Records : 10 km 36:45 (2024), semi 1:20:26, marathon 2:50:21. Dernière course : Paris-Versailles 16 km à 4:12/km (sept. 2026).
 Niveau estimé en nov. 2026 : semi en 1:27–1:29. Volume de départ : environ 30–40 km/semaine.
 Profil : 31 ans, 65 kg, triathlète (vélo, natation), muscu 2×/semaine, calisthénie. FC max estimée vers 196 bpm.
@@ -1801,6 +1801,12 @@ function progOverrides(out){
   out.push(W("2026-12-23","natation","Natation technique (optionnelle)",35,"facile","Pas de vélo jusqu'au 24 déc. : remplace le vélo endurance. Tuba et pull-buoy, éducatifs, nage souple. Effort 3/10.",null));
   for(const d of ["2026-12-22","2026-12-29"]){ drop(d,/^natation /); out.push(W(d,"natation","Natation libre (pas de cours pendant les fêtes)",45,"modere","Le cours du mardi reprend en janvier. 1 500–2 000 m : échauffement, éducatifs au tuba, 4–6 × 100 m pull-buoy (+ plaquettes si les épaules vont bien), retour au calme.",null,"08:00")); }
   out.push(W("2026-12-21","autre","Mobilité 20–30 min",25,"facile","Pas de vélo jusqu'au 24 déc. : remplace le vélo très facile du lundi. Hanches, mollets, ischios, haut du dos.",null));
+  // Semaine de récupération entre le Grand Semi (14 mars) et les Foulées d'Aubergenville (10 km, 21 mars)
+  const RW=(date,sport,title,dur,notes,zone,time)=>({date,time:time||S.set.defTime||"18:00",sport,title,dur,int:"facile",notes:"Récupération après le semi — "+notes,zone,prog:PROG_ID,gen:false});
+  out.push(RW("2027-03-16","natation","Natation souple",30,"Nage très facile pour délier les jambes. Lundi : repos complet.","1-2","08:00"));
+  out.push(RW("2027-03-17","course","Footing très facile 30 min",30,"Effort 3/10. Si les jambes sont encore douloureuses, marche ou natation à la place.","1-2"));
+  out.push(RW("2027-03-18","course","Footing facile 35 min",35,"Effort 3–4/10, conversation complète.","2"));
+  out.push(RW("2027-03-19","course","Footing 20 min + 4 lignes droites",25,"Lignes droites relâchées pour retrouver de la vitesse avant le 10 km.","2"));
   // Pas de vélo non plus du 28 déc. au 3 janv.
   for(const d of ["2026-12-28","2026-12-29","2026-12-30","2026-12-31","2027-01-01","2027-01-02","2027-01-03"]) drop(d,/^velo /);
   out.push(W("2026-12-28","autre","Mobilité 20–30 min",25,"facile","Pas de vélo jusqu'au 3 janv. : remplace le vélo très facile du lundi. Hanches, mollets, ischios, haut du dos.",null));
@@ -3290,6 +3296,13 @@ function render(){
   applyAutoHr();
   applySkin();
   // ajout unique du triathlon court du 6 décembre 2026 dans les compétitions
+  if(!S.set.raceSeedAub&&!isDemo()&&(S.mode!=="db"||S.plansSynced)&&!S.progLoading){
+    S.set.raceSeedAub=1;
+    if(!(S.set.races||[]).some(r=>r&&r.date==="2027-03-21"&&r.type==="run_10k")){
+      S.set.races=[...(S.set.races||[]),{id:"r-aub-21mar",name:"Foulées d'Aubergenville (10 km)",type:"run_10k",date:"2027-03-21",time:"10:00",dur:40,prio:"B"}];
+      saveSettings(); setTimeout(()=>raceSync(false).catch(()=>{}),0);
+    } else saveSettings();
+  }
   if(!S.set.raceSeedTri6&&!isDemo()&&(S.mode!=="db"||S.plansSynced)&&!S.progLoading){
     S.set.raceSeedTri6=1;
     if(dayKey(today0())<="2026-12-06"&&!(S.set.races||[]).some(r=>r&&r.date==="2026-12-06")){
